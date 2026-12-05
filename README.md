@@ -31,3 +31,5 @@ AI 项目负责人的个人交付替身：按你认可的方法组织工作，�
 2026-10-10 范围确认：后续建议已确认，首批领域材料改为网上公开护照示例与公司 IPO 销售穿行案例，当前仅本机使用。参阅[确认记录](docs/implementation/mvp-owner-decisions.md)与[来源及验收计划](docs/implementation/public-case-acceptance.md)。
 
 2026-10-12：[0.3.0实际迭代](docs/implementation/v03-review.md)，增加本机PDF选页、图片OCR/原件追踪与Python标准库执行栈，继续仅本机使用。
+
+2026-12-06：**0.5.0-alpha.1** 按「JOJO Plan UIUX 优化」方案实现需求直达成果：精简新工作、文档直读、Skill 样例试用、真实容器项目预览。详见[本机使用与边界](docs/implementation/README.md)和[版本清单](deliverables/jojo-plan-0.5.0-alpha.1-release-manifest.json)。

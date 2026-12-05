@@ -42,6 +42,7 @@ let app;
     "Python is selectable and stored in real work contract",
     async () => {
       await page.getByRole("button", { name: "创建第一项工作 →" }).click();
+      await page.locator(".new-options summary").click();
       await page.getByLabel("新项目名称").fill("审计项目 · 原生材料验收");
       await page.getByRole("button", { name: "创建项目", exact: true }).click();
       await page.getByLabel("工作类型").selectOption("system");
@@ -56,6 +57,7 @@ let app;
         .getByLabel("验收标准（每行一条，最终需要你审阅）")
         .fill("保留材料来源");
       await page.getByRole("button", { name: "保存交付约定" }).click();
+      await page.locator(".workflow-details summary").click();
       await page.locator(".stage-strip").waitFor();
       const snap = await page.evaluate(async () =>
         window.jojo.command({
@@ -83,6 +85,7 @@ let app;
           filePaths: [file],
         });
       }, file);
+      await page.locator(".checkpoint:not([open]) > summary").click();
       await page.getByRole("button", { name: /材料与来源/ }).click();
       await page.getByLabel("PDF起始页").fill("54");
       await page.getByLabel("PDF结束页").fill("55");
@@ -91,6 +94,7 @@ let app;
         .fill("https://reportdocs.static.szse.cn/ · 本机公开案例");
       await page.getByRole("button", { name: "选择本机文件" }).click();
       await page.getByLabel("关闭详情").click();
+      await page.locator(".history-details:not([open]) > summary").click();
       await page
         .locator(".timeline")
         .getByText(/材料解析完成：jieli-ipo.pdf/)

@@ -5,6 +5,7 @@ import {
   utilityProcess,
   safeStorage,
   dialog,
+  shell,
 } from "electron";
 import { join } from "node:path";
 import {
@@ -19,6 +20,8 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 let win: BrowserWindow;
 let worker: ReturnType<typeof utilityProcess.fork>;
+let quitting = false;
+let finishQuit: (() => void) | undefined;
 const pending = new Map<
   string,
   { resolve: (v: any) => void; reject: (e: any) => void }
@@ -88,6 +91,10 @@ if (ownsInstance)
       { serviceName: "Jojo Domain Service" },
     );
     worker.on("message", (message: any) => {
+      if (message.stopped) {
+        finishQuit?.();
+        return;
+      }
       if (message.callId) {
         const p = pending.get(message.callId);
         if (p) {
@@ -100,6 +107,7 @@ if (ownsInstance)
         win.webContents.send("jojo:event", message);
     });
     worker.on("exit", () => {
+      finishQuit?.();
       for (const p of pending.values())
         p.reject(Error("后台服务已退出，重开应用后可恢复工作"));
       pending.clear();
@@ -130,6 +138,22 @@ if (ownsInstance)
     ipcMain.handle("jojo:command", async (event, request) => {
       trusted(event);
       return send(request);
+    });
+    ipcMain.handle("jojo:preview", async (event, { workId, projectId }) => {
+      trusted(event);
+      const response = await send({
+        schemaVersion: 2,
+        requestId: randomUUID(),
+        projectId,
+        expectedRevision: null,
+        method: "preview.open",
+        payload: { workId },
+      });
+      if (!response.ok) return response;
+      if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(response.result.url))
+        throw Error("预览地址无效");
+      await shell.openExternal(response.result.url);
+      return { ok: true };
     });
     ipcMain.handle(
       "jojo:import",
@@ -261,7 +285,17 @@ if (ownsInstance)
     win.loadFile(join(__dirname, "index.html"));
   });
 app.on("window-all-closed", () => app.quit());
-app.on("before-quit", () => {
-  worker?.postMessage({ stop: true });
-  worker?.kill();
+app.on("before-quit", (event) => {
+  if (quitting || !worker) return;
+  event.preventDefault();
+  if (finishQuit) return;
+  const timer = setTimeout(() => finishQuit?.(), 15000);
+  finishQuit = () => {
+    if (quitting) return;
+    quitting = true;
+    clearTimeout(timer);
+    worker.kill();
+    app.quit();
+  };
+  worker.postMessage({ stop: true });
 });

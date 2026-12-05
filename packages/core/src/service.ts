@@ -7,6 +7,7 @@ import { decodeMaterial, parseMaterial } from "./materials.js";
 import { fetchSource } from "./sources.js";
 import { stages, instructions, skillCheck, parseFiles } from "./delivery.js";
 import { testFiles } from "./container.js";
+import { startPreview } from "./preview.js";
 import type { Runtime } from "./runtime.js";
 const canonical = (v: any): any =>
   v && typeof v === "object"
@@ -21,6 +22,38 @@ const canonical = (v: any): any =>
 export class Service {
   validate: any;
   active = new Map<string, AbortController>();
+  previewJobs = new Set<Promise<void>>();
+  previews = new Map<
+    string,
+    {
+      sourceId: string;
+      state: string;
+      url?: string;
+      error?: string;
+      controller: AbortController;
+      cleanup?: () => Promise<void>;
+    }
+  >();
+  snapshot() {
+    const snapshot = this.store.snapshot();
+    return {
+      ...snapshot,
+      details: snapshot.details.map((detail) => {
+        const preview = this.previews.get(detail.work.id);
+        return {
+          ...detail,
+          preview: preview
+            ? {
+                state: preview.state,
+                error: preview.error,
+                sourceId: preview.sourceId,
+                current: detail.implementation?.id === preview.sourceId,
+              }
+            : null,
+        };
+      }),
+    };
+  }
   constructor(
     public store: Store,
     public runtime: Runtime,
@@ -76,7 +109,7 @@ export class Service {
         return {
           requestId,
           ok: true,
-          result: this.store.snapshot(),
+          result: this.snapshot(),
           eventSequence: this.store.one(
             "SELECT coalesce(max(seq),0) AS n FROM domain_event",
           ).n,
@@ -89,7 +122,7 @@ export class Service {
       if (prior) {
         if (prior.request_hash !== hash)
           fail("IDEMPOTENCY_CONFLICT", "请求编号已用于不同内容");
-        if (c.method === "context.preview")
+        if (["context.preview", "preview.open"].includes(c.method))
           return {
             requestId,
             ok: true,
@@ -121,6 +154,8 @@ export class Service {
         return r;
       });
       const result = response.result;
+      if (c.method === "preview.start")
+        this.trackPreview(this.launchPreview(c.payload.workId));
       if (
         c.method === "work.start" ||
         (c.method === "work.control" && c.payload.action === "resume")
@@ -184,7 +219,42 @@ export class Service {
     const s = this.store,
       p = c.payload,
       m = c.method;
-    if (m === "app.snapshot") return s.snapshot();
+    if (m === "app.snapshot") return this.snapshot();
+    if (m === "preview.start") {
+      const source = s.implementationVersion(p.workId);
+      if (!source) fail("NOT_FOUND", "当前还没有可运行的研发成果");
+      if (this.previews.get(p.workId)?.state === "starting")
+        fail("REVISION_CONFLICT", "预览正在启动");
+      const count = [...this.previews.entries()].filter(
+        ([workId, preview]) =>
+          workId !== p.workId && ["starting", "ready"].includes(preview.state),
+      ).length;
+      if (count >= 2)
+        fail("REVISION_CONFLICT", "请先停止一个预览，最多同时预览两个项目");
+      this.cancelPreview(p.workId);
+      parseFiles(source.text);
+      this.previews.set(p.workId, {
+        sourceId: source.id,
+        state: "starting",
+        controller: new AbortController(),
+      });
+      return { starting: true };
+    }
+    if (m === "preview.stop") {
+      this.cancelPreview(p.workId);
+      this.previews.delete(p.workId);
+      return { stopped: true };
+    }
+    if (m === "preview.open") {
+      const preview = this.previews.get(p.workId);
+      if (
+        !preview ||
+        preview.state !== "ready" ||
+        preview.sourceId !== s.implementationVersion(p.workId)?.id
+      )
+        return fail("STALE_BASELINE", "请先启动当前版本的项目预览");
+      return { url: preview.url };
+    }
     if (m === "project.create") return s.createProject(p.name);
     if (m === "work.create") {
       if (!c.projectId) fail("SCOPE_DENIED", "请选择项目");
@@ -1711,7 +1781,47 @@ export class Service {
       this.publish({ type: "state.changed" });
     }
   }
-  stop() {
+  trackPreview(job: Promise<void>) {
+    this.previewJobs.add(job);
+    void job.then(
+      () => this.previewJobs.delete(job),
+      () => this.previewJobs.delete(job),
+    );
+  }
+  cancelPreview(workId: string) {
+    const preview = this.previews.get(workId);
+    preview?.controller.abort();
+    if (preview?.cleanup) this.trackPreview(preview.cleanup());
+  }
+  async stop() {
     for (const c of this.active.values()) c.abort();
+    for (const workId of this.previews.keys()) this.cancelPreview(workId);
+    await Promise.allSettled([...this.previewJobs]);
+  }
+  async launchPreview(workId: string) {
+    const preview = this.previews.get(workId)!;
+    try {
+      const source = this.store.readVersion(preview.sourceId);
+      const result = await startPreview(
+        this.store.root,
+        parseFiles(source.text),
+        preview.controller.signal,
+      );
+      if (
+        preview.controller.signal.aborted ||
+        this.store.implementationVersion(workId)?.id !== source.id
+      ) {
+        await result.cleanup();
+        throw Error("源码版本已更新，请重新启动预览");
+      }
+      preview.url = result.url;
+      preview.cleanup = result.cleanup;
+      preview.state = "ready";
+    } catch (error) {
+      preview.state = "failed";
+      preview.error = error instanceof Error ? error.message : "预览启动失败";
+    } finally {
+      this.publish({ type: "state.changed" });
+    }
   }
 }

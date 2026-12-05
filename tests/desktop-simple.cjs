@@ -1,0 +1,162 @@
+/* Native UI regression with a local synthetic model endpoint. */
+const { _electron } = require("playwright");
+const { createServer } = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const assert = require("node:assert/strict");
+const root = path.resolve(__dirname, "..");
+const out = path.join(root, "output/acceptance/simple-ui");
+fs.mkdirSync(out, { recursive: true });
+const data = fs.mkdtempSync(path.join(out, "data-"));
+let app;
+let calls = 0;
+const prompts = [];
+const server = createServer(async (req, res) => {
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  prompts.push(JSON.parse(body));
+  calls++;
+  const skill =
+    "---\nname: brief-helper\ndescription: 用于整理简报\n---\n# 简报助手\n## 输入\n接收主题\n## 步骤\n提取要点\n## 输出\n一段简报\n## 正反例\n有主题时整理，无主题时询问\n## 验收与边界\n局限：本次为合成传输。\n" +
+    "只使用所提供材料。".repeat(15);
+  const text =
+    calls === 2
+      ? skill
+      : "# 合成方案\n" +
+        "仅验证原生交互、保存与模型传输。".repeat(20) +
+        "\n## 假设与局限\n合成响应。";
+  res.writeHead(200, { "Content-Type": "text/event-stream" });
+  for (const message of [
+    {
+      id: "fixture",
+      object: "chat.completion.chunk",
+      created: 1,
+      model: "fixture",
+      choices: [
+        {
+          index: 0,
+          delta: { role: "assistant", content: text },
+          finish_reason: null,
+        },
+      ],
+    },
+    {
+      id: "fixture",
+      object: "chat.completion.chunk",
+      created: 1,
+      model: "fixture",
+      choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+      usage: { prompt_tokens: 20, completion_tokens: 40, total_tokens: 60 },
+    },
+  ])
+    res.write("data: " + JSON.stringify(message) + "\n\n");
+  res.end("data: [DONE]\n\n");
+});
+(async () => {
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  app = await _electron.launch({
+    executablePath:
+      process.env.JOJO_PACKAGED_APP ||
+      path.join(
+        root,
+        "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
+      ),
+    args: process.env.JOJO_PACKAGED_APP ? [] : [root],
+    env: { ...process.env, JOJO_DATA_DIR: data },
+    timeout: 60000,
+  });
+  const page = await app.firstWindow();
+  page.setDefaultTimeout(12000);
+  await page.getByText("后台服务已连接").waitFor();
+  await page.evaluate(async (base) => {
+    const r = await window.jojo.command({
+      schemaVersion: 2,
+      requestId: crypto.randomUUID(),
+      projectId: null,
+      expectedRevision: null,
+      method: "provider.save",
+      payload: {
+        name: "合成接口",
+        protocol: "openai-completions",
+        baseUrl: base,
+        modelId: "fixture",
+      },
+    });
+    await window.jojo.saveKey(r.result.id, "synthetic-key");
+  }, `http://127.0.0.1:${server.address().port}/v1`);
+  async function create(goal, kind) {
+    await page
+      .getByRole("button", {
+        name: calls === 0 ? "创建第一项工作 →" : "＋ 新工作",
+      })
+      .click();
+    await page
+      .getByLabel("使用模型")
+      .selectOption({ label: "合成接口 · fixture" });
+    await page.getByLabel("需求", { exact: true }).fill(goal);
+    if (kind) await page.getByLabel("成果类型").selectOption(kind);
+    await page.getByLabel("允许将本次需求和材料发送给选定模型").check();
+    await page.getByRole("button", { name: "开始任务", exact: true }).click();
+    await page
+      .getByRole("button", { name: "审阅当前成果", exact: true })
+      .waitFor();
+  }
+  await create("把合成资料整理为可审阅方案", "document");
+  await page.getByRole("button", { name: "查看文档", exact: true }).click();
+  await page.getByRole("heading", { name: "合成方案", exact: true }).waitFor();
+  await page.getByLabel("关闭详情").click();
+  assert.equal(calls, 1);
+  await page.screenshot({ path: path.join(out, "document.png") });
+  console.log("PASS describe, start, open document without advanced controls");
+  await create("制作一个整理简报的Skill", "skill");
+  await page.getByRole("button", { name: "审阅当前成果", exact: true }).click();
+  await page.getByRole("button", { name: "确认当前版本满足约定" }).click();
+  await page.getByLabel("关闭详情").click();
+  await page
+    .getByRole("button", { name: "加载并查看效果", exact: true })
+    .click();
+  await page
+    .getByLabel("样例输入", { exact: true })
+    .fill("整理一个关于发布计划的简报");
+  await page.getByLabel("允许将样例与 Skill 发送给选定模型").check();
+  await page.getByRole("button", { name: "运行样例", exact: true }).click();
+  await page.getByRole("heading", { name: "合成方案", exact: true }).waitFor();
+  assert.equal(calls, 3);
+  assert.match(JSON.stringify(prompts.at(-1)), /brief-helper/);
+  assert.match(JSON.stringify(prompts.at(-1)), /整理一个关于发布计划/);
+  await page.screenshot({ path: path.join(out, "skill-trial.png") });
+  console.log(
+    "PASS approved Skill executes with sample and renders actual returned result",
+  );
+  fs.writeFileSync(
+    path.join(out, "results.json"),
+    JSON.stringify(
+      {
+        synthetic: true,
+        modelCalls: calls,
+        documentFlow: true,
+        skillTrial: true,
+      },
+      null,
+      2,
+    ),
+  );
+})()
+  .catch(async (e) => {
+    if (app) {
+      const p = await app.firstWindow();
+      await p.screenshot({ path: path.join(out, "failure.png") });
+      console.error(
+        await p
+          .locator(".panel")
+          .innerText()
+          .catch(() => "no panel"),
+      );
+    }
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    if (app) await app.close();
+    server.close();
+  });

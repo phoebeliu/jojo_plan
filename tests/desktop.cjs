@@ -105,6 +105,7 @@ let app;
         (await page.locator(".artifact-grid button").count()) >= 4,
         "Artifacts missing",
       );
+      await page.locator(".history-details summary").click();
       await page.locator(".artifact-grid button").first().click();
       assert(
         (await page.locator(".panel-content .markdown").innerText()).includes(
@@ -172,6 +173,7 @@ let app;
   await check(
     "Requirements change invalidates native approval controls",
     async () => {
+      await page.locator(".checkpoint summary").click();
       await page.getByRole("button", { name: "修改要求 / 预演影响" }).click();
       const old = await page.getByLabel("新的目标").inputValue();
       await page.getByLabel("新的目标").fill(old + "\n新增故障处理说明。");
@@ -256,6 +258,7 @@ let app;
     await check(
       "Packaged app itself generates and reviews a real model artifact",
       async () => {
+        await page.locator(".composer-options summary").click();
         await page
           .getByLabel("允许将目标、工作材料、前序成果与适用准则发送给此模型")
           .check();

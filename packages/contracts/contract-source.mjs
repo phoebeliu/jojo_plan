@@ -131,6 +131,9 @@ export const payloads = {
     allowFetch: { const: true },
   }),
   "skill.attach": object({ workId: id, versionId: id }),
+  "preview.start": object({ workId: id, allowContainer: { const: true } }),
+  "preview.stop": object({ workId: id }),
+  "preview.open": object({ workId: id }),
   "provider.save": object({
     name: str,
     protocol: {

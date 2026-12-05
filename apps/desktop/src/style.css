@@ -450,6 +450,17 @@ footer {
   border-radius: 8px;
   margin-top: 6px;
 }
+.panel-content label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.panel-content input[type="checkbox"] {
+  width: auto;
+  flex: 0 0 auto;
+  margin-top: 4px;
+  accent-color: #5c4ca5;
+}
 .panel-content textarea {
   min-height: 100px;
   resize: vertical;
@@ -637,4 +648,55 @@ footer {
   padding: 8px;
   border-bottom: 1px solid #dedbd4;
   font-size: 11px;
+}
+
+.result-hero {
+  padding: 28px;
+  border: 1px solid #ddd7ed;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 8px 30px #29213e06;
+  margin-bottom: 24px;
+}
+.result-hero h2 {
+  margin: 8px 0;
+  font-size: 26px;
+}
+.result-hero button {
+  margin: 6px 8px 0 0;
+}
+.result-hero p {
+  color: #66616f;
+}
+.project-preview {
+  border-top: 1px solid #eee;
+  margin-top: 16px;
+  padding-top: 8px;
+}
+.history-details > summary,
+.workflow-details > summary,
+.checkpoint > summary {
+  cursor: pointer;
+  padding: 14px 0;
+  color: #66616f;
+}
+.workflow-details {
+  margin: 0 36px 10px;
+}
+.workflow-details .stage-strip {
+  margin: 0;
+}
+.history-details .message {
+  margin-top: 24px;
+}
+.new-options > summary,
+.composer-options > summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+.composer-options {
+  flex: 1;
+}
+.composer-options[open] {
+  flex-basis: 100%;
 }

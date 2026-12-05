@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from "electron";
 contextBridge.exposeInMainWorld("jojo", {
   command: (request: unknown) => ipcRenderer.invoke("jojo:command", request),
+  openPreview: (workId: string, projectId: string) =>
+    ipcRenderer.invoke("jojo:preview", { workId, projectId }),
   importFiles: (workId: string, projectId: string, options: any = {}) =>
     ipcRenderer.invoke("jojo:import", {
       workId,

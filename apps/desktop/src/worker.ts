@@ -19,7 +19,8 @@ parent.on("message", async ({ data }: any) => {
     return;
   }
   if (data.stop) {
-    service.stop();
+    await service.stop();
+    parent.postMessage({ stopped: true });
     return;
   }
   if (data.callId) {
@@ -29,7 +30,7 @@ parent.on("message", async ({ data }: any) => {
 });
 parent.postMessage({ ready: true });
 
-process.on("SIGTERM", () => {
-  service.stop();
-  setTimeout(() => process.exit(0), 2200).unref();
+process.on("SIGTERM", async () => {
+  await service.stop();
+  process.exit(0);
 });

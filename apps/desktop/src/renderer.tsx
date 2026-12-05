@@ -6,6 +6,7 @@ declare global {
   interface Window {
     jojo: {
       command: (r: any) => Promise<any>;
+      openPreview: (workId: string, projectId: string) => Promise<any>;
       importFiles: (
         workId: string,
         projectId: string,
@@ -247,7 +248,10 @@ function App() {
     [preview, setPreview] = useState<any>(null),
     [changeGoal, setChangeGoal] = useState(""),
     [changeCriteria, setChangeCriteria] = useState(""),
-    [selectedArtifact, setSelectedArtifact] = useState("");
+    [selectedArtifact, setSelectedArtifact] = useState(""),
+    [skillInput, setSkillInput] = useState(""),
+    [skillTrial, setSkillTrial] = useState(""),
+    [creating, setCreating] = useState(false);
   const timer = useRef<any>(null),
     panelClose = useRef<HTMLButtonElement>(null),
     opener = useRef<HTMLElement | null>(null);
@@ -261,7 +265,10 @@ function App() {
       d?.tasks.filter(
         (t: any) => t.state === "running" && t.role !== "source-tool",
       ).length || 0,
-    jobs = d?.jobs.filter((j: any) => j.state === "running").length || 0;
+    previewRunning = ["starting", "ready"].includes(d?.preview?.state),
+    jobs =
+      (d?.jobs.filter((j: any) => j.state === "running").length || 0) +
+      (previewRunning ? 1 : 0);
   const active = w?.state === "active";
   async function refresh() {
     try {
@@ -303,6 +310,10 @@ function App() {
     setAllow(false);
     setAllowContainer(false);
   }, [current, provider]);
+  useEffect(() => {
+    setSkillInput("");
+    setSkillTrial("");
+  }, [current]);
   useEffect(() => setReviewReason(""), [current, d?.fingerprint]);
   useEffect(() => {
     for (const el of document.querySelectorAll<HTMLElement>("main,.sidebar"))
@@ -321,15 +332,20 @@ function App() {
     scope: string | null = pid,
   ) {
     setError("");
-    const r = await window.jojo.command(
-      request(method, payload, scope, revision),
-    );
-    if (!r.ok) {
-      setError(r.error.message);
+    try {
+      const r = await window.jojo.command(
+        request(method, payload, scope, revision),
+      );
+      if (!r.ok) {
+        setError(r.error.message);
+        return null;
+      }
+      await refresh();
+      return r.result;
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "操作未完成，请重试");
       return null;
     }
-    await refresh();
-    return r.result;
   }
   function open(name: string) {
     opener.current = document.activeElement as HTMLElement;
@@ -354,30 +370,66 @@ function App() {
     );
     if (r.ok) setMemories(r.result.items);
   }
-  async function create() {
-    const c = criteria
-      .split("\n")
-      .map((x) => x.trim())
-      .filter(Boolean);
-    const result = await call(
-      "work.create",
-      {
-        name: newName,
-        goal: newGoal,
-        kind,
-        criteria: c,
-        ...(kind === "system" ? { runtime } : {}),
-      },
-      null,
-      project,
-    );
-    if (result) {
-      setCurrent(result.id);
-      setPanel("");
-      setNewGoal("");
-      setNewName("");
-      setCriteria("");
-      setAllow(false);
+  async function create(launch = false) {
+    if (creating) return;
+    if (launch && (!provider || !allow)) {
+      setError("请选择模型，并允许发送这项需求。");
+      return;
+    }
+    setCreating(true);
+    try {
+      let projectId = project;
+      if (!projectId) {
+        const personal = await call(
+          "project.create",
+          { name: "个人项目" },
+          null,
+          null,
+        );
+        if (!personal) return;
+        projectId = personal.id;
+        setProject(projectId);
+      }
+      const c = criteria
+        .split("\n")
+        .map((x) => x.trim())
+        .filter(Boolean);
+      const result = await call(
+        "work.create",
+        {
+          name: newName.trim() || newGoal.trim().slice(0, 60),
+          goal: newGoal,
+          kind,
+          criteria: c.length
+            ? c
+            : ["满足工作目标，交付可查看的成果并说明依据和局限"],
+          ...(kind === "system" ? { runtime } : {}),
+        },
+        null,
+        projectId,
+      );
+      if (result) {
+        setCurrent(result.id);
+        setPanel("");
+        setNewGoal("");
+        setNewName("");
+        setCriteria("");
+        setAllow(false);
+        if (launch)
+          await call(
+            "work.start",
+            {
+              workId: result.id,
+              providerId: provider,
+              allowSend: true,
+              tokenLimit: limit,
+            },
+            result.revision,
+            projectId,
+          );
+      }
+    } finally {
+      setCreating(false);
     }
   }
   async function start() {
@@ -408,6 +460,81 @@ function App() {
       setError("交接包未能保存，请检查目标位置后重试。");
     }
   }
+  const latestResult = d?.artifacts
+    .filter(
+      (a: any) =>
+        ["document", "skill"].includes(a.kind) &&
+        a.metadata.inputFingerprint === d.inputFingerprint,
+    )
+    .at(-1);
+  const codeResult = d?.implementation;
+  const trial = data.details.find(
+    (detail: any) => detail.work.id === skillTrial,
+  );
+  async function trySkill() {
+    if (!skillInput.trim() || !latestResult || !provider || !allow) {
+      setError("请输入样例，并允许发送给选定模型。");
+      return;
+    }
+    if (creating) return;
+    setCreating(true);
+    try {
+      let target = trial;
+      if (!target) {
+        const work = await call(
+          "work.create",
+          {
+            name: w.name + " · 效果试用",
+            kind: "document",
+            goal: skillInput,
+            criteria: ["按选用 Skill 处理输入并说明局限"],
+          },
+          null,
+          pid,
+        );
+        if (!work) return;
+        if (
+          !(await call(
+            "skill.attach",
+            { workId: work.id, versionId: latestResult.id },
+            null,
+            pid,
+          ))
+        )
+          return;
+        setSkillTrial(work.id);
+        target = { work };
+      } else if (
+        !(await call(
+          "conversation.send",
+          { workId: target.work.id, text: skillInput },
+          null,
+          pid,
+        ))
+      )
+        return;
+      const snapshot = await window.jojo.command(request("app.snapshot", {}));
+      if (!snapshot.ok) throw Error(snapshot.error.message);
+      const revision = snapshot.result.details.find(
+        (item: any) => item.work.id === target.work.id,
+      ).work.revision;
+      await call(
+        "work.start",
+        {
+          workId: target.work.id,
+          providerId: provider,
+          allowSend: true,
+          tokenLimit: limit,
+        },
+        revision,
+        pid,
+      );
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Skill 试用未完成");
+    } finally {
+      setCreating(false);
+    }
+  }
   const currentBaseline = d?.baselines
     .filter(
       (b: any) =>
@@ -433,6 +560,7 @@ function App() {
     view: "情境推荐依据",
     artifact: "成果阅读",
     materials: "工作材料与来源",
+    "skill-trial": "Skill 效果试用",
   };
   function viewText() {
     return (
@@ -548,27 +676,30 @@ function App() {
               <button onClick={() => open("personal")}>✦ 按你的方式</button>
             </div>
             {w.kind === "system" && (
-              <div className="stage-strip" aria-label="研发阶段">
-                {d.stages.map((s: any, i: number) => (
-                  <span
-                    key={s.id}
-                    className={
-                      w.state === "delivered" ||
+              <details className="workflow-details">
+                <summary>研发阶段 · {d.stage.title}</summary>
+                <div className="stage-strip" aria-label="研发阶段">
+                  {d.stages.map((s: any, i: number) => (
+                    <span
+                      key={s.id}
+                      className={
+                        w.state === "delivered" ||
+                        i < d.stages.findIndex((x: any) => x.id === d.stage.id)
+                          ? "passed"
+                          : s.id === d.stage.id
+                            ? "selected"
+                            : ""
+                      }
+                    >
+                      {w.state === "delivered" ||
                       i < d.stages.findIndex((x: any) => x.id === d.stage.id)
-                        ? "passed"
-                        : s.id === d.stage.id
-                          ? "selected"
-                          : ""
-                    }
-                  >
-                    {w.state === "delivered" ||
-                    i < d.stages.findIndex((x: any) => x.id === d.stage.id)
-                      ? "✓"
-                      : i + 1}{" "}
-                    {s.title}
-                  </span>
-                ))}
-              </div>
+                        ? "✓"
+                        : i + 1}{" "}
+                      {s.title}
+                    </span>
+                  ))}
+                </div>
+              </details>
             )}
             <div className="outcome">
               <div>
@@ -613,47 +744,167 @@ function App() {
               </span>
             </div>
             <div className="timeline">
-              {d.messages.map((m: any) => (
-                <article key={m.id} className="message">
-                  <div
-                    className={m.sender === "user" ? "avatar" : "avatar jojo"}
+              <section className="result-hero" aria-label="当前成果">
+                <div>
+                  <span className="eyebrow">
+                    {w.kind === "document"
+                      ? "文档"
+                      : w.kind === "skill"
+                        ? "Skill"
+                        : "项目"}
+                  </span>
+                  <h2>
+                    {latestResult
+                      ? w.kind === "system" && !codeResult
+                        ? "阶段成果已可查看"
+                        : "你的成果已可查看"
+                      : "描述清楚，开始交付"}
+                  </h2>
+                  <p>
+                    {active
+                      ? "正在处理，已有成果可以随时查看。"
+                      : w.state === "delivered"
+                        ? "已审阅交付"
+                        : latestResult
+                          ? "当前版本待审阅"
+                          : "发送需求后，成果会显示在这里。"}
+                  </p>
+                </div>
+                {latestResult && (
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      setSelectedArtifact(latestResult.id);
+                      open("artifact");
+                    }}
                   >
-                    {m.sender === "user" ? "你" : "J"}
+                    {w.kind === "document"
+                      ? "查看文档"
+                      : w.kind === "skill"
+                        ? "查看 Skill"
+                        : "查看阶段成果"}
+                  </button>
+                )}
+                {w.kind === "skill" && latestResult && (
+                  <button onClick={() => open("skill-trial")}>
+                    加载并查看效果
+                  </button>
+                )}
+                {codeResult && (
+                  <div className="project-preview">
+                    <h3>运行项目</h3>
+                    <p>隔离预览使用当前源码。外部模型和联网能力需另行配置。</p>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={allowContainer}
+                        onChange={(e) => setAllowContainer(e.target.checked)}
+                      />
+                      允许 Docker 运行及首次下载官方基础镜像
+                    </label>
+                    {d.preview?.state === "starting" ? (
+                      <p role="status">正在启动项目…</p>
+                    ) : d.preview?.state === "ready" && d.preview.current ? (
+                      <button
+                        className="primary"
+                        onClick={async () => {
+                          try {
+                            const result = await window.jojo.openPreview(
+                              current,
+                              pid,
+                            );
+                            if (result.ok === false)
+                              setError(result.error.message);
+                          } catch (error) {
+                            setError(
+                              error instanceof Error
+                                ? error.message
+                                : "项目未打开",
+                            );
+                          }
+                        }}
+                      >
+                        查看项目
+                      </button>
+                    ) : (
+                      <button
+                        disabled={!allowContainer}
+                        onClick={() =>
+                          call("preview.start", {
+                            workId: current,
+                            allowContainer: true,
+                          })
+                        }
+                      >
+                        启动项目预览
+                      </button>
+                    )}
+                    {d.preview?.state === "ready" && d.preview.current && (
+                      <p>
+                        首页已响应，可打开预览。业务和模型功能请在页面中验证。
+                      </p>
+                    )}
+                    {d.preview?.error && <p role="alert">{d.preview.error}</p>}
+                    {d.preview && (
+                      <button
+                        onClick={() =>
+                          call("preview.stop", { workId: current })
+                        }
+                      >
+                        停止预览
+                      </button>
+                    )}
                   </div>
-                  <div>
-                    <small>
-                      {m.sender === "user"
-                        ? "你的要求"
-                        : m.sender === "agent"
-                          ? "交付 Agent · 模型输出"
-                          : "系统记录"}
-                    </small>
-                    <Markdown text={m.text} />
-                  </div>
-                </article>
-              ))}
-              <div className="artifact-grid">
-                {d.artifacts
-                  .filter((a: any) => a.kind !== "prd")
-                  .map((a: any) => (
-                    <button
-                      key={a.id}
-                      onClick={() => {
-                        setSelectedArtifact(a.id);
-                        open("artifact");
-                      }}
+                )}
+                {currentBaseline && !active && (
+                  <button onClick={() => open("delivery")}>审阅当前成果</button>
+                )}
+              </section>
+              <details className="history-details">
+                <summary>对话与历史成果 · {d.messages.length} 条记录</summary>
+                {d.messages.map((m: any) => (
+                  <article key={m.id} className="message">
+                    <div
+                      className={m.sender === "user" ? "avatar" : "avatar jojo"}
                     >
-                      <span>
-                        {a.kind === "test_evidence" ? "VERIFY" : "ARTIFACT"}
-                      </span>
-                      <strong>
-                        {a.title} · v{a.version}
-                      </strong>
-                      <small>打开当前不可变版本 →</small>
-                    </button>
-                  ))}
-              </div>
-              <section className="checkpoint">
+                      {m.sender === "user" ? "你" : "J"}
+                    </div>
+                    <div>
+                      <small>
+                        {m.sender === "user"
+                          ? "你的要求"
+                          : m.sender === "agent"
+                            ? "交付 Agent · 模型输出"
+                            : "系统记录"}
+                      </small>
+                      <Markdown text={m.text} />
+                    </div>
+                  </article>
+                ))}
+                <div className="artifact-grid">
+                  {d.artifacts
+                    .filter((a: any) => a.kind !== "prd")
+                    .map((a: any) => (
+                      <button
+                        key={a.id}
+                        onClick={() => {
+                          setSelectedArtifact(a.id);
+                          open("artifact");
+                        }}
+                      >
+                        <span>
+                          {a.kind === "test_evidence" ? "VERIFY" : "ARTIFACT"}
+                        </span>
+                        <strong>
+                          {a.title} · v{a.version}
+                        </strong>
+                        <small>打开当前不可变版本 →</small>
+                      </button>
+                    ))}
+                </div>
+              </details>
+              <details className="checkpoint">
+                <summary>工作详情与管理</summary>
                 <div>
                   <span className="eyebrow">下一步 / 可解释情境推荐</span>
                   <button onClick={() => open("view")}>
@@ -706,7 +957,7 @@ function App() {
                   </button>
                   <button onClick={exportHandoff}>导出交接包</button>
                 </div>
-              </section>
+              </details>
             </div>
             <div className="composer">
               <textarea
@@ -716,18 +967,22 @@ function App() {
                 placeholder="告诉 Jojo 需要什么、怎样改进。发送并开始会保存补充并生成下一版；改变交付要求请使用变更预演。"
               />
               <div>
-                <select
-                  aria-label="选定模型"
-                  value={provider}
-                  onChange={(e) => setProvider(e.target.value)}
-                >
-                  <option value="">选择模型</option>
-                  {data.providers.map((p: any) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {p.model_id || p.protocol}
-                    </option>
-                  ))}
-                </select>
+                <button onClick={() => open("materials")}>添加材料</button>
+                <details className="composer-options">
+                  <summary>模型与权限</summary>
+                  <select
+                    aria-label="选定模型"
+                    value={provider}
+                    onChange={(e) => setProvider(e.target.value)}
+                  >
+                    <option value="">选择模型</option>
+                    {data.providers.map((p: any) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} · {p.model_id || p.protocol}
+                      </option>
+                    ))}
+                  </select>
+                </details>
                 <label>
                   <input
                     type="checkbox"
@@ -806,7 +1061,7 @@ function App() {
                   ...e.currentTarget.querySelectorAll<HTMLElement>(
                     "button:not(:disabled),input,textarea,select,summary",
                   ),
-                ];
+                ].filter((element) => element.getClientRects().length > 0);
                 const first = els[0],
                   last = els.at(-1);
                 if (e.shiftKey && document.activeElement === first) {
@@ -837,99 +1092,217 @@ function App() {
               )}
               {panel === "new" && (
                 <>
-                  <span className="eyebrow">从目标开始</span>
-                  <h2>约定清楚，才知道怎样交付。</h2>
+                  <h2>你想完成什么？</h2>
                   <label>
-                    项目
-                    <select
-                      value={project}
-                      onChange={(e) => setProject(e.target.value)}
-                    >
-                      {data.projects.map((p: any) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="inline">
-                    <input
-                      aria-label="新项目名称"
-                      placeholder="新项目名称"
-                      id="project-name"
+                    需求
+                    <textarea
+                      aria-label="需求"
+                      value={newGoal}
+                      onChange={(e) => setNewGoal(e.target.value)}
+                      placeholder="例如：帮我整理一份产品需求文档"
                     />
-                    <button
-                      onClick={async () => {
-                        const name = (
-                          document.getElementById(
-                            "project-name",
-                          ) as HTMLInputElement
-                        ).value;
-                        const p = await call(
-                          "project.create",
-                          { name },
-                          null,
-                          null,
-                        );
-                        if (p) setProject(p.id);
-                      }}
-                    >
-                      创建项目
-                    </button>
-                  </div>
+                  </label>
                   <label>
-                    工作类型
+                    成果类型
                     <select
                       value={kind}
                       onChange={(e) => setKind(e.target.value)}
                     >
-                      <option value="document">写文档</option>
-                      <option value="skill">制作可复用 Skill</option>
-                      <option value="system">系统研发 · 分阶段团队</option>
+                      <option value="document">文档</option>
+                      <option value="skill">Skill</option>
+                      <option value="system">程序 / 系统</option>
                     </select>
                   </label>
-                  {kind === "system" && (
+                  <details className="new-options">
+                    <summary>高级选项</summary>
                     <label>
-                      执行栈
+                      项目
                       <select
-                        value={runtime}
-                        onChange={(e) => setRuntime(e.target.value)}
+                        value={project}
+                        onChange={(e) => setProject(e.target.value)}
                       >
-                        <option value="python">Python 标准库 Web/API</option>
-                        <option value="node">Node Web/API</option>
+                        {data.projects.map((p: any) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
                       </select>
                     </label>
+                    <div className="inline">
+                      <input
+                        aria-label="新项目名称"
+                        placeholder="新项目名称"
+                        id="project-name"
+                      />
+                      <button
+                        onClick={async () => {
+                          const name = (
+                            document.getElementById(
+                              "project-name",
+                            ) as HTMLInputElement
+                          ).value;
+                          const p = await call(
+                            "project.create",
+                            { name },
+                            null,
+                            null,
+                          );
+                          if (p) setProject(p.id);
+                        }}
+                      >
+                        创建项目
+                      </button>
+                    </div>
+                    <label>
+                      工作类型
+                      <select
+                        value={kind}
+                        onChange={(e) => setKind(e.target.value)}
+                      >
+                        <option value="document">写文档</option>
+                        <option value="skill">制作可复用 Skill</option>
+                        <option value="system">系统研发 · 分阶段团队</option>
+                      </select>
+                    </label>
+                    {kind === "system" && (
+                      <label>
+                        执行栈
+                        <select
+                          value={runtime}
+                          onChange={(e) => setRuntime(e.target.value)}
+                        >
+                          <option value="python">Python 标准库 Web/API</option>
+                          <option value="node">Node Web/API</option>
+                        </select>
+                      </label>
+                    )}
+                    <label>
+                      工作名称
+                      <input
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      目标
+                      <textarea
+                        value={newGoal}
+                        onChange={(e) => setNewGoal(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      验收标准（每行一条，最终需要你审阅）
+                      <textarea
+                        value={criteria}
+                        onChange={(e) => setCriteria(e.target.value)}
+                      />
+                    </label>
+                  </details>
+                  <label>
+                    使用模型
+                    <select
+                      value={provider}
+                      onChange={(e) => setProvider(e.target.value)}
+                    >
+                      <option value="">选择模型</option>
+                      {data.providers.map((p: any) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} · {p.model_id || p.protocol}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {!data.providers.length && (
+                    <button onClick={() => open("settings")}>配置模型</button>
                   )}
                   <label>
-                    工作名称
                     <input
-                      value={newName}
-                      onChange={(e) => setNewName(e.target.value)}
+                      type="checkbox"
+                      checked={allow}
+                      onChange={(e) => setAllow(e.target.checked)}
                     />
-                  </label>
-                  <label>
-                    目标
-                    <textarea
-                      value={newGoal}
-                      onChange={(e) => setNewGoal(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    验收标准（每行一条，最终需要你审阅）
-                    <textarea
-                      value={criteria}
-                      onChange={(e) => setCriteria(e.target.value)}
-                    />
+                    允许将本次需求和材料发送给选定模型
                   </label>
                   <button
                     className="primary"
                     disabled={
-                      !project || !newName || !newGoal || !criteria.trim()
+                      creating || !newGoal.trim() || !provider || !allow
                     }
-                    onClick={create}
+                    onClick={() => void create(true)}
+                  >
+                    开始任务
+                  </button>
+                  <button
+                    disabled={creating || !newGoal.trim()}
+                    onClick={() => void create()}
                   >
                     保存交付约定
                   </button>
+                </>
+              )}
+              {panel === "skill-trial" && (
+                <>
+                  <h2>用一个样例查看 Skill 效果</h2>
+                  <p>
+                    {w.state === "delivered"
+                      ? "使用当前已批准版本，结果会保存在独立试用工作中。"
+                      : "请先查看并审阅 Skill，批准后即可加载试用。"}
+                  </p>
+                  <label>
+                    样例输入
+                    <textarea
+                      value={skillInput}
+                      onChange={(e) => setSkillInput(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    试用模型
+                    <select
+                      value={provider}
+                      onChange={(e) => setProvider(e.target.value)}
+                    >
+                      <option value="">选择模型</option>
+                      {data.providers.map((item: any) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name} · {item.model_id || item.protocol}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={allow}
+                      onChange={(e) => setAllow(e.target.checked)}
+                    />
+                    允许将样例与 Skill 发送给选定模型
+                  </label>
+                  <button
+                    disabled={
+                      creating ||
+                      w.state !== "delivered" ||
+                      !allow ||
+                      !provider ||
+                      !skillInput.trim() ||
+                      trial?.work.state === "active"
+                    }
+                    onClick={trySkill}
+                  >
+                    运行样例
+                  </button>
+                  {trial?.work.state === "active" && (
+                    <p role="status">Skill 正在处理样例…</p>
+                  )}
+                  {trial?.artifacts
+                    .filter((a: any) => a.kind === "document")
+                    .map((a: any) => (
+                      <Markdown key={a.id} text={a.text} />
+                    ))}
+                  {trial?.work.state === "blocked" && (
+                    <p role="alert">
+                      试用未完成，请打开试用工作的执行详情核对。
+                    </p>
+                  )}
                 </>
               )}
               {panel === "settings" && (
@@ -1348,6 +1721,31 @@ function App() {
                       <small>{j.id}</small>
                     </article>
                   ))}
+                  {d.preview && (
+                    <article>
+                      <h3>本机项目预览</h3>
+                      <p>
+                        后台任务 /{" "}
+                        {d.preview.state === "starting"
+                          ? "启动中"
+                          : d.preview.state === "ready"
+                            ? "运行中"
+                            : "启动失败"}
+                      </p>
+                      <small>源码版本 {d.preview.sourceId}</small>
+                      {!d.preview.current && (
+                        <p>需求或源码已更新，当前预览对应旧版。</p>
+                      )}
+                      {d.preview.error && <p role="alert">{d.preview.error}</p>}
+                      <button
+                        onClick={() =>
+                          call("preview.stop", { workId: current })
+                        }
+                      >
+                        停止预览
+                      </button>
+                    </article>
+                  )}
                   {d.processes?.map((p: any) => (
                     <article key={p.id}>
                       <h3>{p.executor_ref}</h3>
@@ -1367,7 +1765,7 @@ function App() {
                       </details>
                     </article>
                   ))}
-                  {!d.tasks.length && (
+                  {!d.tasks.length && !d.jobs.length && !d.preview && (
                     <p>当前没有执行；不会显示虚构的代理或Job。</p>
                   )}
                 </>

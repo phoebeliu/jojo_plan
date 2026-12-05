@@ -49,6 +49,7 @@ let app;
     "native first-work form creates system workspace with seven related stages",
     async () => {
       await page.getByRole("button", { name: "创建第一项工作 →" }).click();
+      await page.locator(".new-options summary").click();
       await page.getByLabel("新项目名称").fill("合成项目 · 原生MVP");
       await page.getByRole("button", { name: "创建项目", exact: true }).click();
       await page.getByLabel("工作类型").selectOption("system");
@@ -58,6 +59,7 @@ let app;
         .getByLabel("验收标准（每行一条，最终需要你审阅）")
         .fill("正常请求200\n异常请求400");
       await page.getByRole("button", { name: "保存交付约定" }).click();
+      await page.locator(".workflow-details summary").click();
       await page.locator(".stage-strip").waitFor();
       assert.equal(await page.locator(".stage-strip span").count(), 7);
       assert.match(await page.locator(".heading").innerText(), /需求研究/);
@@ -72,6 +74,7 @@ let app;
           filePaths: [fixture],
         });
       }, fixture);
+      await page.locator(".checkpoint:not([open]) > summary").click();
       await page.getByRole("button", { name: /材料与来源/ }).click();
       await page.getByRole("button", { name: "选择本机文件" }).click();
       await page
@@ -110,6 +113,7 @@ let app;
     async () => {
       await page.getByLabel("补充要求").fill("合成补充：先明确失败边界");
       await page.getByRole("button", { name: "保存补充" }).click();
+      await page.locator(".history-details summary").click();
       await page
         .locator(".timeline")
         .getByText("合成补充：先明确失败边界", { exact: true })
@@ -131,6 +135,9 @@ let app;
   await check(
     "work, materials and conversation recover after native app restart",
     async () => {
+      await page.locator(".checkpoint summary").click();
+      await page.locator(".history-details summary").click();
+      await page.locator(".workflow-details summary").click();
       assert.match(await page.locator(".heading").innerText(), /合成研发工作/);
       await page.getByRole("button", { name: /材料与来源 · 2/ }).waitFor();
       await page

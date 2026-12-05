@@ -427,6 +427,7 @@ export class Store {
     return {
       work: w,
       fingerprint: fp,
+      inputFingerprint: this.inputFingerprint(workId),
       contract: this.contract(workId),
       stage: this.nextStage(workId),
       stages: stages[w.kind as keyof typeof stages],
