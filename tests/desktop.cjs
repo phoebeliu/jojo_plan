@@ -26,6 +26,30 @@ let app;
   fs.cpSync(live, data, { recursive: true });
   const proof = JSON.parse(fs.readFileSync(path.join(live, "acceptance.json")));
   const id = proof.workId;
+  const { DatabaseSync } = require("node:sqlite");
+  const fixtureDb = new DatabaseSync(path.join(data, "jojo.sqlite"));
+  const fixtureProcess = fixtureDb
+    .prepare(
+      "SELECT e.id FROM execution_process e JOIN tool_operation o ON o.id=e.operation_id WHERE o.work_id=? AND e.state='exited' AND e.exit_code=0 LIMIT 1",
+    )
+    .get(id);
+  assert(fixtureProcess, "Completed fixture process missing");
+  let sequence = fixtureDb
+    .prepare(
+      "SELECT coalesce(max(seq),0) AS n FROM process_log_chunk WHERE process_id=?",
+    )
+    .get(fixtureProcess.id).n;
+  for (const type of ["error", "turn.completed"])
+    fixtureDb
+      .prepare("INSERT INTO process_log_chunk VALUES(?,?,?,?,?)")
+      .run(
+        fixtureProcess.id,
+        ++sequence,
+        "system",
+        JSON.stringify({ type }),
+        new Date().toISOString(),
+      );
+  fixtureDb.close();
   async function launch() {
     app = await electron.launch({
       executablePath:
@@ -104,6 +128,24 @@ let app;
         .locator(".panel-content")
         .getByText(/personal \/ confirmed/)
         .waitFor();
+      await page.getByLabel("关闭详情").click();
+    },
+  );
+  await check(
+    "Recovered model events show completion with optional raw logs",
+    async () => {
+      await page.getByRole("button", { name: "0 个智能体工作中" }).click();
+      const panel = page.locator(".panel-content");
+      await panel
+        .getByText("已完成。调用期间出现过错误事件，后续模型已返回结果。", {
+          exact: true,
+        })
+        .first()
+        .waitFor();
+      assert(
+        (await panel.locator("details:not([open])").count()) > 0,
+        "Raw log details should be collapsed",
+      );
       await page.getByLabel("关闭详情").click();
     },
   );

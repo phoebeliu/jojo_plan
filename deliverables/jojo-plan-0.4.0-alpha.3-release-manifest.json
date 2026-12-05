@@ -1,0 +1,16 @@
+{
+  "version": "0.4.0-alpha.3",
+  "date": "2026-12-06",
+  "scope": "local Apple Silicon macOS Alpha",
+  "package": {
+    "path": "release/alpha-040-status/Jojo Plan-0.4.0-alpha.3-arm64-mac.zip",
+    "sizeBytes": 163011477,
+    "sha256": "f3a88416a641b826dc7e6bbe05a672aa8268ac8c9e30b1e579bea6351018c0af"
+  },
+  "verification": {
+    "typecheck": "passed",
+    "coreTestsPassed": 29,
+    "packagedDesktopChecksPassed": 8,
+    "transientModelErrorRecoveryDisplay": "passed"
+  }
+}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
+import { executionLabels, processOutcome } from "./execution.js";
 declare const JOJO_VERSION: string;
 declare global {
   interface Window {
@@ -1314,6 +1315,9 @@ function App() {
               {panel === "execution" && (
                 <>
                   <h2>来自后台服务的执行记录</h2>
+                  {currentBaseline && !active && (
+                    <p role="status">成果已生成，等待审阅。</p>
+                  )}
                   <p>
                     Token：已用 {d.budget?.used_tokens ?? 0}，预留{" "}
                     {d.budget?.reserved_tokens ?? 0}；
@@ -1326,7 +1330,8 @@ function App() {
                     <article key={t.id}>
                       <h3>{t.title}</h3>
                       <p>
-                        {t.role} / {t.state} / attempt {t.attempt_count}
+                        {t.role} / {executionLabels[t.state] || t.state} / 第{" "}
+                        {t.attempt_count} 次尝试
                       </p>
                       <small>{t.id}</small>
                     </article>
@@ -1335,7 +1340,10 @@ function App() {
                     <article key={j.id}>
                       <h3>{j.tool}</h3>
                       <p>
-                        {j.execution_mode} / {j.state}
+                        {j.execution_mode === "background"
+                          ? "后台任务"
+                          : "前台任务"}{" "}
+                        / {executionLabels[j.state] || j.state}
                       </p>
                       <small>{j.id}</small>
                     </article>
@@ -1343,16 +1351,20 @@ function App() {
                   {d.processes?.map((p: any) => (
                     <article key={p.id}>
                       <h3>{p.executor_ref}</h3>
-                      <p>
-                        {p.state} / PID {p.pid ?? "API任务不适用"}
-                      </p>
-                      <pre>
-                        {p.logs
-                          .map(
-                            (l: any) => l.seq + " " + l.stream + " " + l.text,
-                          )
-                          .join("\n")}
-                      </pre>
+                      <p>{processOutcome(p)}</p>
+                      <small>PID {p.pid ?? "API任务不适用"}</small>
+                      <details>
+                        <summary>原始事件日志</summary>
+                        <pre>
+                          {p.logs
+                            .slice()
+                            .sort((a: any, b: any) => a.seq - b.seq)
+                            .map(
+                              (l: any) => l.seq + " " + l.stream + " " + l.text,
+                            )
+                            .join("\n")}
+                        </pre>
+                      </details>
                     </article>
                   ))}
                   {!d.tasks.length && (
