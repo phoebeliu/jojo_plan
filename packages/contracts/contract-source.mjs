@@ -72,6 +72,11 @@ export const payloads = {
       allowSend: { const: true },
       tokenLimit: { type: "integer", minimum: 2000, maximum: 2000000 },
       referenceVersionId: id,
+      sectionEdit: object({
+        versionId: id,
+        index: { type: "integer", minimum: 0 },
+        instruction: { ...str, maxLength: 4000 },
+      }),
       repairOnce: { const: true },
       allowContainer: { const: true },
     },

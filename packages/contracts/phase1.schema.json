@@ -267,6 +267,30 @@
               "type": "string",
               "format": "uuid"
             },
+            "sectionEdit": {
+              "type": "object",
+              "properties": {
+                "versionId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "instruction": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4000
+                }
+              },
+              "required": [
+                "versionId",
+                "index",
+                "instruction"
+              ],
+              "additionalProperties": false
+            },
             "repairOnce": {
               "const": true
             },

@@ -715,3 +715,64 @@ test("explicit same-project document reference checks approval and freezes the s
     t.close();
   }
 });
+
+for (const invalid of [true, false])
+  test(
+    "section edits are version bound and protect untouched paragraphs: " +
+      invalid,
+    async () => {
+      const original = body + "\n## 术语\n旧正文\n\n## 其他\n完全不动";
+      const t = setup((n) => ({
+        text: n === 1 ? original : invalid ? "# 整篇重写" : "新正文",
+        inputTokens: 100,
+        outputTokens: 30,
+      }));
+      try {
+        const { p, w, provider } = await create(t);
+        const initial = await run(t, w, p, provider);
+        const prior = initial.artifacts.find((a: any) => a.kind === "document");
+        const submit = (id: string, index: number) =>
+          t.service.command(
+            request(
+              "work.start",
+              {
+                workId: w.id,
+                providerId: provider.id,
+                allowSend: true,
+                tokenLimit: 200000,
+                sectionEdit: { versionId: id, index, instruction: "只改术语" },
+              },
+              p.id,
+              w.revision,
+            ),
+          );
+        assert.equal((await submit(uid(), 1)).error?.code, "STALE_BASELINE");
+        assert.equal((await submit(prior.id, 85)).error?.code, "VALIDATION");
+        assert.equal(
+          t.store.detail(w.id).messages.length,
+          initial.messages.length,
+        );
+        assert.equal((await submit(prior.id, 1)).ok, true);
+        while (t.service.active.has(w.id))
+          await new Promise((r) => setTimeout(r, 5));
+        const d = t.store.detail(w.id);
+        const revised = d.artifacts
+          .filter((a: any) => a.kind === "document")
+          .at(-1);
+        assert.equal(
+          revised.text,
+          invalid ? original : original.replace("旧正文", "新正文"),
+        );
+        assert.equal(revised.metadata.sectionApplied, !invalid);
+        assert.equal(revised.metadata.priorVersionId, prior.id);
+        assert.equal(d.work.state, invalid ? "blocked" : "paused");
+        assert.match(t.prompts[1], /旧正文/);
+        assert.doesNotMatch(t.prompts[1], /完全不动/);
+        assert.equal(t.store.readVersion(prior.id).text, original);
+        assert.equal((await submit(prior.id, 1)).error?.code, "STALE_BASELINE");
+        assert.equal(t.prompts.length, 2);
+      } finally {
+        t.close();
+      }
+    },
+  );
