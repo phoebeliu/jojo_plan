@@ -1,0 +1,38 @@
+{
+  "version": "0.8.0-alpha.1",
+  "date": "2026-12-16",
+  "scope": "Local unsigned macOS Apple Silicon",
+  "package": {
+    "path": "release/alpha-080/Jojo Plan-0.8.0-alpha.1-arm64-mac.zip",
+    "sizeBytes": 163040715,
+    "sha256": "6352f263a247d91d744a3a53c491a203a4cf4d940c0579603a80fd03a9546bad"
+  },
+  "verification": {
+    "typecheck": true,
+    "zipIntegrity": true,
+    "coreTestsPassed": 44,
+    "packagedDesktopChecksPassed": 8,
+    "nativeMvpChecksPassed": 6,
+    "nativeMaterialsChecksPassed": 4,
+    "syntheticModelUiFlowsPassed": 5,
+    "syntheticModelCalls": 9,
+    "liveModelCalls": 0,
+    "preview": "Synthetic Python source, real Docker, loopback HTTP, stop and exit cleanup, browser opening intercepted",
+    "wordExport": "Reopened reference draft in 0.8, intercepted file chooser, reviewed 21 rendered pages and 12 editable tables"
+  },
+  "limitations": [
+    "New prompts and scoped edits verified with synthetic responses only",
+    "The reference rewrite was too long and proposed existing features",
+    "No user acceptance"
+  ],
+  "referenceTrial": {
+    "version": "0.7.0-alpha.1",
+    "localCodexStarts": 2,
+    "completedRewrites": 1,
+    "interruptedUsageUnknown": true,
+    "completedTokens": 20212,
+    "interruptedReservationEstimate": 30285,
+    "projectBudget": 100000,
+    "syntheticInputsOnly": true
+  }
+}
