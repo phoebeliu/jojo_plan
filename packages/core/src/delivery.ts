@@ -20,7 +20,7 @@ export function instructions(
   if (kind === "skill")
     return `输出单个可复用 SKILL.md。以 YAML frontmatter 开始，含 name（小写英文和连字符）、description（何时使用）。正文有 # 标题，输入、步骤、输出、正反例、验收与边界。没有材料支持的事实要标记待核实，不虚构检索。`;
   if (kind === "document")
-    return `输出完整 Markdown 文档，含标题、目标、正文、来源、假设与局限。引用材料用 [材料:版本ID]；没有原始测试记录不能编造测试结果。`;
+    return `输出完整 Markdown 文档，用具体标题和结论开篇，根据读者需求组织内容，标明关键假设与局限。有资料时说明来源，无资料时不写空白来源清单。引用材料用 [材料:版本ID]；没有原始测试记录不能编造测试结果。`;
   const map: Record<string, string> = {
     research:
       "形成研究报告：问题、用户、已提供材料、事实与假设、方案比较、待用户决策、MVP范围。禁止声称未执行的联网调研。",

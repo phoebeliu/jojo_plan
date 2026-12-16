@@ -613,3 +613,105 @@ for (const mode of [
     }
   });
 }
+
+test("an enhancement brief receives app facts and a correction carries its draft; empty advice is blocked", async () => {
+  const t = setup((n) => ({
+    text:
+      n === 1
+        ? body + "\n草稿标识ABC，资料尚不足，请先明确范围。"
+        : body + "\nP0：保留上下文。验收：输入第二句话后应看到前一稿的修改。",
+    inputTokens: 40,
+    outputTokens: 50,
+  }));
+  try {
+    const { p, provider } = await create(t);
+    const w = t.store.createWork(p.id, {
+      name: "计划",
+      kind: "document",
+      goal: "当前 JoJo Plan enhancement plan",
+      criteria: ["给出改进方案"],
+    });
+    const first = await run(t, w, p, provider);
+    assert.equal(first.work.state, "blocked");
+    assert.match(t.prompts[0], /本地个人 AI 桌面应用/);
+    assert.doesNotMatch(t.prompts[0], /护照|审计合格/);
+    await call(
+      t,
+      "conversation.send",
+      { workId: w.id, text: "I mean this app" },
+      p.id,
+    );
+    const second = await run(t, w, p, provider);
+    assert.match(t.prompts[1], /草稿标识ABC/);
+    assert.match(t.prompts[1], /I mean this app/);
+    assert.equal(second.work.state, "paused");
+  } finally {
+    t.close();
+  }
+});
+test("explicit same-project document reference checks approval and freezes the source", async () => {
+  const t = setup();
+  try {
+    const { w, p, provider } = await create(t);
+    const d = await run(t, w, p, provider);
+    const ref = d.artifacts.find((a: any) => a.kind === "document");
+    const another = (pid: string) =>
+      t.store.createWork(pid, {
+        name: "其他",
+        goal: "独立目标",
+        kind: "document",
+        criteria: ["正文"],
+      });
+    const target = another(p.id);
+    const start = (x: any) =>
+      t.service.command(
+        request(
+          "work.start",
+          {
+            workId: x.id,
+            providerId: provider.id,
+            allowSend: true,
+            tokenLimit: 200000,
+            referenceVersionId: ref.id,
+          },
+          x.project_id,
+          1,
+        ),
+      );
+    assert.equal((await start(target)).error?.code, "STALE_BASELINE");
+    await call(
+      t,
+      "baseline.decide",
+      {
+        workId: w.id,
+        fingerprint: d.fingerprint,
+        verdict: "approve",
+        reason: "synthetic",
+      },
+      p.id,
+      1,
+    );
+    assert.equal(
+      (await start(another(t.store.createProject("other").id))).error?.code,
+      "SCOPE_DENIED",
+    );
+    await run(t, another(p.id), p, provider);
+    assert.doesNotMatch(t.prompts.at(-1)!, /合成单元测试/);
+    const r = await start(target);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    while (t.service.active.has(target.id))
+      await new Promise((r) => setTimeout(r, 5));
+    assert.match(t.prompts.at(-1)!, /合成单元测试/);
+    assert.equal(
+      t.store
+        .detail(target.id)
+        .artifacts.find((a: any) => a.kind === "source_material").metadata
+        .referenceVersionId,
+      ref.id,
+    );
+    await call(t, "conversation.send", { workId: w.id, text: "修订" }, p.id);
+    assert.equal((await start(another(p.id))).error?.code, "STALE_BASELINE");
+  } finally {
+    t.close();
+  }
+});

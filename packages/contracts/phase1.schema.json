@@ -263,6 +263,10 @@
               "minimum": 2000,
               "maximum": 2000000
             },
+            "referenceVersionId": {
+              "type": "string",
+              "format": "uuid"
+            },
             "repairOnce": {
               "const": true
             },
