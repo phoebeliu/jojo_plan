@@ -109,6 +109,18 @@ const server = createServer(async (req, res) => {
   await create("把合成资料整理为可审阅方案", "document");
   await page.getByRole("button", { name: "查看文档", exact: true }).click();
   await page.getByRole("heading", { name: "合成方案", exact: true }).waitFor();
+  const destination = path.join(data, "export.md");
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+  }, destination);
+  await page.getByRole("button", { name: "另存为 Markdown" }).click();
+  await page.getByText("已保存 · 再次另存").waitFor();
+  assert.equal(
+    fs.readFileSync(destination, "utf8"),
+    "# 合成方案\n" +
+      "仅验证原生交互、保存与模型传输。".repeat(20) +
+      "\n## 假设与局限\n合成响应。",
+  );
   await page.getByLabel("关闭详情").click();
   assert.equal(calls, 1);
   assert.match(JSON.stringify(prompts[0]), /合成参考标记123/);

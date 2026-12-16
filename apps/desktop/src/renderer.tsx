@@ -14,6 +14,11 @@ declare global {
         options?: any,
       ) => Promise<any>;
       saveKey: (id: string, key: string) => Promise<any>;
+      saveMarkdown: (
+        workId: string,
+        projectId: string,
+        versionId: string,
+      ) => Promise<boolean>;
       export: (r: any) => Promise<any>;
       onEvent: (f: () => void) => () => void;
     };
@@ -219,7 +224,9 @@ function App() {
     [panel, setPanel] = useState(""),
     [error, setError] = useState(""),
     [ready, setReady] = useState(false),
-    [input, setInput] = useState(""),
+    [drafts, setDrafts] = useState<Record<string, string>>({}),
+    [saved, setSaved] = useState(""),
+    [sending, setSending] = useState(false),
     [newGoal, setNewGoal] = useState(""),
     [newName, setNewName] = useState(""),
     [criteria, setCriteria] = useState(""),
@@ -256,6 +263,9 @@ function App() {
     [skillInput, setSkillInput] = useState(""),
     [skillTrial, setSkillTrial] = useState(""),
     [creating, setCreating] = useState(false);
+  const input = drafts[current] || "";
+  const setInput = (value: string) =>
+    setDrafts((prev) => ({ ...prev, [current]: value }));
   const kind = (override || suggestKind(newGoal)) as keyof typeof plans;
   const timer = useRef<any>(null),
     panelClose = useRef<HTMLButtonElement>(null),
@@ -421,7 +431,6 @@ function App() {
         setAttach(false);
         setOverride("");
         setRuntime("python");
-        setInput("");
         setNewName("");
         setCriteria("");
         setAllow(false);
@@ -443,22 +452,33 @@ function App() {
       setCreating(false);
     }
   }
-  async function start() {
-    if (!allow) {
-      setError("请明确允许本次要求发送给选定模型");
-      return;
+  async function sendBrief(launch: boolean) {
+    if (sending || (launch && (!provider || active))) return;
+    setSending(true);
+    try {
+      if (input.trim()) {
+        if (
+          !(await call("conversation.send", { workId: current, text: input }))
+        )
+          return;
+        setInput("");
+      }
+      if (launch)
+        await call(
+          "work.start",
+          {
+            workId: current,
+            providerId: provider,
+            allowSend: true,
+            tokenLimit: limit,
+            ...(allowContainer ? { allowContainer: true } : {}),
+          },
+          w.revision,
+          pid,
+        );
+    } finally {
+      setSending(false);
     }
-    await call(
-      "work.start",
-      {
-        workId: current,
-        providerId: provider,
-        allowSend: true,
-        tokenLimit: limit,
-        ...(allowContainer ? { allowContainer: true } : {}),
-      },
-      w.revision,
-    );
   }
   async function exportHandoff() {
     setError("");
@@ -635,7 +655,6 @@ function App() {
               if (!newGoal && !initialMaterial && !criteria && !newName)
                 setProject(pid);
               setCurrent("new");
-              setInput("");
               setAllow(false);
             }
             document
@@ -656,7 +675,6 @@ function App() {
                   data-work-id={x.id}
                   className={x.id === current ? "nav active" : "nav"}
                   onClick={() => {
-                    setInput("");
                     setCurrent(x.id);
                     setAllow(false);
                     setPanel("");
@@ -826,7 +844,7 @@ function App() {
                   disabled={creating || !newGoal.trim()}
                   onClick={() => void create()}
                 >
-                  保存交付约定
+                  先保存到本机
                 </button>
                 <details className="new-options">
                   <summary>高级选项</summary>
@@ -1041,6 +1059,7 @@ function App() {
                   <button
                     className="primary"
                     onClick={() => {
+                      setSaved("");
                       setSelectedArtifact(latestResult.id);
                       open("artifact");
                     }}
@@ -1231,12 +1250,17 @@ function App() {
                 aria-label="补充要求"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="告诉 Jojo 需要什么、怎样改进。发送并开始会保存补充并生成下一版；改变交付要求请使用变更预演。"
+                disabled={sending}
+                maxLength={20000}
+                placeholder={
+                  active
+                    ? "补充会暂停当前运行，核对用量后再继续"
+                    : "告诉 Jojo 你想补充什么，或希望怎样修改…"
+                }
               />
               <div>
                 <button onClick={() => open("materials")}>添加材料</button>
-                <details className="composer-options">
-                  <summary>模型与权限</summary>
+                {data.providers.length ? (
                   <select
                     aria-label="选定模型"
                     value={provider}
@@ -1249,31 +1273,25 @@ function App() {
                       </option>
                     ))}
                   </select>
-                </details>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={allow}
-                    onChange={(e) => setAllow(e.target.checked)}
-                  />
-                  允许将目标、工作材料、前序成果与适用准则发送给此模型
-                </label>
-                <button
-                  disabled={!input.trim()}
-                  onClick={async () => {
-                    if (
-                      await call("conversation.send", {
-                        workId: current,
-                        text: input,
-                      })
-                    ) {
-                      setInput("");
-                      if (provider && allow && !running) await start();
-                    }
-                  }}
-                >
-                  {provider && allow && !running ? "发送并开始" : "保存补充"}
-                </button>
+                ) : (
+                  <button onClick={() => open("settings")}>配置模型</button>
+                )}
+                <span className="send-scope">
+                  {input.trim() && w.state === "delivered"
+                    ? "补充会使原审批失效。"
+                    : ""}
+                  {provider && !active
+                    ? "发送范围包括目标、材料、前序成果与适用准则"
+                    : ""}
+                </span>
+                {input.trim() && (
+                  <button
+                    disabled={sending}
+                    onClick={() => void sendBrief(false)}
+                  >
+                    {active ? "暂停并保存补充" : "保存补充"}
+                  </button>
+                )}
                 {w.kind === "system" && d.stage.id === "implementation" && (
                   <label>
                     <input
@@ -1296,17 +1314,32 @@ function App() {
                   >
                     暂停
                   </button>
-                ) : (
+                ) : provider &&
+                  (input.trim() ||
+                    (!currentBaseline &&
+                      w.state !== "delivered" &&
+                      w.state !== "cancelled")) ? (
                   <button
                     className="primary"
-                    disabled={!provider || !allow}
-                    onClick={start}
+                    disabled={
+                      sending ||
+                      !!d.budget?.unknown_usage ||
+                      (w.kind === "system" &&
+                        d.stage.id === "implementation" &&
+                        !allowContainer &&
+                        !input.trim())
+                    }
+                    onClick={() => void sendBrief(true)}
                   >
-                    {w.kind === "system"
-                      ? `开始 ${d.stage.title} →`
-                      : "开始 / 重新验证 →"}
+                    {input.trim()
+                      ? "允许发送并生成新版 ↑"
+                      : w.kind === "system"
+                        ? "允许发送并开始" + d.stage.title + " →"
+                        : failedChecks
+                          ? "允许发送并修正 ↑"
+                          : "允许发送并开始 ↑"}
                   </button>
-                )}
+                ) : null}
               </div>
             </div>
           </>
@@ -1586,7 +1619,37 @@ function App() {
                           {a.kind} / v{a.version}
                         </span>
                         <h2>{a.title}</h2>
-                        <p>SHA-256：{a.object_hash}</p>
+                        {w.kind === "document" && a.kind === "document" && (
+                          <button
+                            className="primary"
+                            onClick={async () => {
+                              setError("");
+                              setSaved("");
+                              try {
+                                if (
+                                  await window.jojo.saveMarkdown(
+                                    current,
+                                    pid,
+                                    a.id,
+                                  )
+                                )
+                                  setSaved(a.id);
+                              } catch {
+                                setError(
+                                  "未能保存文档，请检查位置和 .md 扩展名。",
+                                );
+                              }
+                            }}
+                          >
+                            {saved === a.id
+                              ? "已保存 · 再次另存"
+                              : "另存为 Markdown"}
+                          </button>
+                        )}
+                        <details>
+                          <summary>版本校验</summary>
+                          <p>SHA-256：{a.object_hash}</p>
+                        </details>
                         {a.previewUrl && (
                           <img
                             className="source-image"

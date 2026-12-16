@@ -268,6 +268,42 @@ if (ownsInstance)
       worker.postMessage({ keys: Object.fromEntries(keys) });
       return true;
     });
+    ipcMain.handle(
+      "jojo:markdown",
+      async (event, { workId, projectId, versionId }) => {
+        trusted(event);
+        const snapshot = await send({
+          schemaVersion: 2,
+          requestId: randomUUID(),
+          projectId: null,
+          expectedRevision: null,
+          method: "app.snapshot",
+          payload: {},
+        });
+        const detail = snapshot.result?.details.find(
+          (d: any) =>
+            d.work.id === workId &&
+            d.work.project_id === projectId &&
+            d.work.kind === "document",
+        );
+        const version = detail?.artifacts.find(
+          (a: any) => a.id === versionId && a.kind === "document",
+        );
+        if (!version) throw Error("文档版本不可用");
+        const name = detail.work.name
+          .replace(/[\\/:*?"<>|\x00-\x1f]/g, "-")
+          .replace(/^\.+/, "")
+          .slice(0, 48);
+        const r = await dialog.showSaveDialog(win, {
+          defaultPath: (name || "文档") + ".md",
+          filters: [{ name: "Markdown", extensions: ["md"] }],
+        });
+        if (r.canceled || !r.filePath) return false;
+        if (!/\.md$/i.test(r.filePath)) throw Error("请使用 .md 扩展名");
+        writeFileSync(r.filePath, version.text, "utf8");
+        return true;
+      },
+    );
     ipcMain.handle("jojo:export", async (event, data) => {
       trusted(event);
       const request = data.request;

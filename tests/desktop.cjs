@@ -258,11 +258,7 @@ let app;
     await check(
       "Packaged app itself generates and reviews a real model artifact",
       async () => {
-        await page.locator(".composer-options summary").click();
-        await page
-          .getByLabel("允许将目标、工作材料、前序成果与适用准则发送给此模型")
-          .check();
-        await page.getByRole("button", { name: "开始 / 重新验证 →" }).click();
+        await page.getByRole("button", { name: "允许发送并开始 ↑" }).click();
         await page
           .locator(".outcome")
           .getByText(/结构检查完成/)

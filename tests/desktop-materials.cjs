@@ -55,7 +55,7 @@ let app;
       await page
         .getByLabel("验收标准（每行一条，最终需要你审阅）")
         .fill("保留材料来源");
-      await page.getByRole("button", { name: "保存交付约定" }).click();
+      await page.getByRole("button", { name: "先保存到本机" }).click();
       await page.locator(".workflow-details summary").click();
       await page.locator(".stage-strip").waitFor();
       const snap = await page.evaluate(async () =>
