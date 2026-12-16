@@ -1,0 +1,28 @@
+{
+  "version": "0.6.0-alpha.1",
+  "date": "2026-12-16",
+  "scope": "Local macOS Apple Silicon, unsigned",
+  "package": {
+    "path": "release/alpha-060/Jojo Plan-0.6.0-alpha.1-arm64-mac.zip",
+    "sizeBytes": 163020952,
+    "sha256": "cf9cdf98ccd6c1cacf13833a1c6298af81a9eb1e2c186d444eff5614b84eba17"
+  },
+  "verification": {
+    "typecheck": true,
+    "zipIntegrity": true,
+    "coreTestsPassed": 37,
+    "packagedDesktopChecksPassed": 8,
+    "nativeMvpChecksPassed": 6,
+    "nativeMaterialsChecksPassed": 4,
+    "syntheticModelUiFlowsPassed": 3,
+    "syntheticModelCalls": 5,
+    "liveModelCalls": 0,
+    "markdown": "Saved bytes checked against synthetic response, native destination chooser stubbed",
+    "preview": "Python fixture, actual Docker and loopback HTTP, cross-work job navigation, stop and quit cleanup, external browser intercepted"
+  },
+  "limitations": [
+    "Local heuristic suggestions with explicit override",
+    "One opt-in document or Skill structural repair only",
+    "No new real-model or user acceptance, no autonomous final approval"
+  ]
+}
