@@ -20,11 +20,13 @@ const server = createServer(async (req, res) => {
     "---\nname: brief-helper\ndescription: 用于整理简报\n---\n# 简报助手\n## 输入\n接收主题\n## 步骤\n提取要点\n## 输出\n一段简报\n## 正反例\n有主题时整理，无主题时询问\n## 验收与边界\n局限：本次为合成传输。\n" +
     "只使用所提供材料。".repeat(15);
   const text =
-    calls === 2
-      ? skill
-      : "# 合成方案\n" +
-        "仅验证原生交互、保存与模型传输。".repeat(20) +
-        "\n## 假设与局限\n合成响应。";
+    calls === 4
+      ? "缺少结构的合成草稿"
+      : calls === 2
+        ? skill
+        : "# 合成方案\n" +
+          "仅验证原生交互、保存与模型传输。".repeat(20) +
+          "\n## 假设与局限\n合成响应。";
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   for (const message of [
     {
@@ -108,7 +110,10 @@ const server = createServer(async (req, res) => {
   }
   await create("把合成资料整理为可审阅方案", "document");
   await page.getByRole("button", { name: "查看文档", exact: true }).click();
-  await page.getByRole("heading", { name: "合成方案", exact: true }).waitFor();
+  await page
+    .getByRole("dialog")
+    .getByRole("heading", { name: "合成方案", exact: true })
+    .waitFor();
   const destination = path.join(data, "export.md");
   await app.evaluate(({ dialog }, file) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
@@ -138,7 +143,10 @@ const server = createServer(async (req, res) => {
     .fill("整理一个关于发布计划的简报");
   await page.getByLabel("允许将样例与 Skill 发送给选定模型").check();
   await page.getByRole("button", { name: "运行样例", exact: true }).click();
-  await page.getByRole("heading", { name: "合成方案", exact: true }).waitFor();
+  await page
+    .getByRole("dialog")
+    .getByRole("heading", { name: "合成方案", exact: true })
+    .waitFor();
   assert.equal(calls, 3);
   assert.doesNotMatch(JSON.stringify(prompts[1]), /合成参考标记123/);
   assert.match(JSON.stringify(prompts.at(-1)), /brief-helper/);
@@ -146,6 +154,19 @@ const server = createServer(async (req, res) => {
   await page.screenshot({ path: path.join(out, "skill-trial.png") });
   console.log(
     "PASS approved Skill executes with sample and renders actual returned result",
+  );
+  await page.getByLabel("关闭详情").click();
+  await page.getByRole("button", { name: "＋ 新工作" }).click();
+  await page.getByLabel("需求", { exact: true }).fill("写一份合成修正报告");
+  await page.locator(".new-options summary").click();
+  await page.getByLabel(/结构检查失败时/).check();
+  await page.locator(".new-options summary").click();
+  await page.getByRole("button", { name: "允许发送并开始 ↑" }).click();
+  await page.getByRole("button", { name: "审阅当前成果" }).waitFor();
+  assert.equal(calls, 5);
+  assert.match(JSON.stringify(prompts[4]), /缺少结构的合成草稿/);
+  console.log(
+    "PASS one authorized repair includes the failed draft, stops for review",
   );
   fs.writeFileSync(
     path.join(out, "results.json"),

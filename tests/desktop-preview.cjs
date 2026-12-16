@@ -63,6 +63,13 @@ async function unreachable(url) {
     .getByRole("heading", { name: "本机项目预览", exact: true })
     .waitFor();
   await page.getByLabel("关闭详情").click();
+  await page.getByRole("button", { name: "＋ 新工作" }).click();
+  await page.getByRole("button", { name: /其他工作.*1 个后台 Job/ }).click();
+  await page.getByRole("button", { name: /查看执行详情/ }).click();
+  await page
+    .getByRole("heading", { name: "本机项目预览", exact: true })
+    .waitFor();
+  await page.getByLabel("关闭详情").click();
   await view.click();
   const url = await openedUrl();
   assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
@@ -72,6 +79,7 @@ async function unreachable(url) {
   await page.screenshot({ path: path.join(out, "native-project-preview.png") });
   await page.getByRole("button", { name: "停止预览", exact: true }).click();
   await unreachable(url);
+  await page.getByLabel("允许 Docker 运行及首次下载官方基础镜像").check();
   await page.getByRole("button", { name: "启动项目预览", exact: true }).click();
   await view.waitFor({ timeout: 180000 });
   await app.evaluate(() => {

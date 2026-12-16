@@ -276,14 +276,21 @@ function App() {
   const d = data.details.find((x: any) => x.work.id === current),
     w = d?.work,
     pid = w?.project_id || null;
-  const running =
-      d?.tasks.filter(
-        (t: any) => t.state === "running" && t.role !== "source-tool",
-      ).length || 0,
-    previewRunning = ["starting", "ready"].includes(d?.preview?.state),
-    jobs =
-      (d?.jobs.filter((j: any) => j.state === "running").length || 0) +
-      (previewRunning ? 1 : 0);
+  const activity = data.details.map((item: any) => ({
+    work: item.work,
+    running: item.tasks.filter(
+      (t: any) => t.state === "running" && t.role !== "source-tool",
+    ).length,
+    jobs:
+      item.jobs.filter((j: any) => j.state === "running").length +
+      Number(["starting", "ready"].includes(item.preview?.state)),
+  }));
+  const { running, jobs } = activity.find(
+    (a: any) => a.work.id === current,
+  ) ?? { running: 0, jobs: 0 };
+  const background = activity.filter(
+    (a: any) => a.work.id !== current && (a.running || a.jobs),
+  );
   const active = w?.state === "active";
   async function refresh() {
     try {
@@ -613,7 +620,7 @@ function App() {
         b.valid && b.status === "approved" && b.fingerprint === d.fingerprint,
     );
   const panelTitles: any = {
-    new: "新工作",
+    background: "其他正在运行的工作",
     settings: "模型与环境",
     execution: "真实执行记录",
     delivery: "交付约定与审阅",
@@ -711,6 +718,15 @@ function App() {
             个人工作区{" "}
             {w && " / " + data.projects.find((p: any) => p.id === pid)?.name}
           </span>
+          {!!background.length && (
+            <button className="background" onClick={() => open("background")}>
+              其他工作 ·{" "}
+              {background.reduce((n: number, a: any) => n + a.running, 0)}{" "}
+              个智能体 /{" "}
+              {background.reduce((n: number, a: any) => n + a.jobs, 0)} 个后台
+              Job
+            </button>
+          )}
           <span className="live">
             ● {ready ? "后台服务已连接" : "正在启动"}
           </span>
@@ -932,14 +948,15 @@ function App() {
             <div className="heading">
               <div>
                 <span className="eyebrow">
-                  {w.kind.toUpperCase()} / WORKSPACE
+                  {
+                    { system: "系统研发", skill: "Skill", document: "文档" }[
+                      w.kind as keyof typeof plans
+                    ]
+                  }{" "}
+                  · 当前要求 v{w.revision}
                 </span>
                 <h1>{w.name}</h1>
-                <p>
-                  {w.kind === "system"
-                    ? `当前：${d.stage.title} · 每一阶段审阅后交给下一位角色`
-                    : "按你认可的方法推进，当前版本的结果由你审阅。"}
-                </p>
+                {w.kind === "system" && <p>当前阶段 · {d.stage.title}</p>}
               </div>
               <button onClick={() => open("personal")}>✦ 按你的方式</button>
             </div>
@@ -971,7 +988,6 @@ function App() {
             )}
             <div className="outcome">
               <div>
-                <small>交付状态 / 当前要求 v{w.revision}</small>
                 <strong>
                   {w.state === "delivered"
                     ? "当前版本已审阅通过"
@@ -988,13 +1004,15 @@ function App() {
                                   "上次运行中断，请核对用量后继续",
                               } as Record<string, string>
                             )[d.latestRunError] || "运行未完成，请查看执行记录"
-                          : approvedStage
-                            ? `前序阶段已批准，可以开始${d.stage.title}`
-                            : currentBaseline
-                              ? "结构检查完成，等待你的语义审阅"
-                              : d.baselines.some((b: any) => !b.valid)
-                                ? "要求已变化，旧依据需重新验证"
-                                : "当前版本尚未形成有效验收依据"}
+                          : check?.metadata.passed === false
+                            ? "检查未通过，请查看下方修改建议"
+                            : approvedStage && !currentBaseline
+                              ? `前序阶段已批准，可以开始${d.stage.title}`
+                              : currentBaseline
+                                ? "结构检查完成，请核对内容和来源"
+                                : d.baselines.some((b: any) => !b.valid)
+                                  ? "要求已变化，旧依据需重新验证"
+                                  : "准备就绪，开始后会在这里显示进度"}
                 </strong>
               </div>
               <button onClick={() => open("delivery")}>查看约定 →</button>
@@ -1011,7 +1029,7 @@ function App() {
                   "尚未选择模型"}
               </span>
             </div>
-            <div className="timeline">
+            <div className="timeline" key={current}>
               <section className="result-hero" aria-label="当前成果">
                 <div>
                   <span className="eyebrow">
@@ -1029,16 +1047,31 @@ function App() {
                         : latestResult
                           ? w.kind === "system" && !codeResult
                             ? "阶段成果已可查看"
-                            : "你的成果已可查看"
+                            : w.kind === "document"
+                              ? latestResult.text
+                                  .match(/^#\s+(.+)$/m)?.[1]
+                                  ?.slice(0, 90) || "文档已可查看"
+                              : w.kind === "skill"
+                                ? "Skill 已可查看"
+                                : "程序与阶段成果"
                           : "描述清楚，开始交付"}
                   </h2>
+                  {latestResult && w.kind === "document" && (
+                    <div className="excerpt">
+                      {latestResult.text
+                        .replace(/^#\s+.+$/m, "")
+                        .replace(/[#*_`>|]/g, "")
+                        .trim()
+                        .slice(0, 240)}
+                    </div>
+                  )}
                   <p>
                     {active
                       ? latestResult
                         ? "正在生成新版本，可先查看上一版。"
                         : "完成后会在这里显示成果，暂时无需操作。"
                       : d.budget?.unknown_usage
-                        ? "本次用量未知，请在执行记录中核对后继续。"
+                        ? "本次用量未知，请在「模型与设置」中核对后继续。"
                         : check?.metadata.passed === false
                           ? (failedChecks || "当前检查未通过") +
                             "。重新开始时会带上检查结果。"
@@ -1055,6 +1088,9 @@ function App() {
                                   : "发送需求后，成果会显示在这里。"}
                   </p>
                 </div>
+                {!!d.budget?.unknown_usage && (
+                  <button onClick={() => open("settings")}>核对用量</button>
+                )}
                 {latestResult && (
                   <button
                     className="primary"
@@ -1277,7 +1313,7 @@ function App() {
                   <button onClick={() => open("settings")}>配置模型</button>
                 )}
                 <span className="send-scope">
-                  {input.trim() && w.state === "delivered"
+                  {input.trim() && (w.state === "delivered" || approvedStage)
                     ? "补充会使原审批失效。"
                     : ""}
                   {provider && !active
@@ -1389,6 +1425,25 @@ function App() {
                 <p className="error" role="alert">
                   {error}
                 </p>
+              )}
+              {panel === "background" && (
+                <>
+                  {!background.length && <p>其他工作已停止运行。</p>}
+                  {background.map((a: any) => (
+                    <article key={a.work.id}>
+                      <h3>{a.work.name}</h3>
+                      <button
+                        onClick={() => {
+                          setCurrent(a.work.id);
+                          setPanel("execution");
+                        }}
+                      >
+                        查看执行详情 · {a.running} 个智能体 / {a.jobs} 个后台
+                        Job
+                      </button>
+                    </article>
+                  ))}
+                </>
               )}
               {panel === "skill-trial" && (
                 <>
@@ -1603,7 +1658,8 @@ function App() {
                     </button>
                   )}
                   <p>
-                    Docker隔离测试已接入，系统MVP限定无外部依赖的Node
+                    Docker隔离测试已接入，系统当前支持无外部依赖的 Node.js 和
+                    Python
                     Web/API。本机图片OCR与PDF选页提取已接入；自动搜索、扫描PDF
                     OCR、DOCX/PPT与生产发布另列后续。当前仅本机使用。
                   </p>
