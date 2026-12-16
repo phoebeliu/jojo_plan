@@ -31,7 +31,7 @@ export function planGaps(intent: string, text: string): string[] {
   )
     gaps.push("具体改动的优先顺序");
   if (
-    !/(?:验收|验证场景|测试场景|acceptance|given\b|when\b)[\s\S]{0,250}(?:点击|输入|打开|用户|显示|应当|看到|仍能|无需|不再|应能|\d+\s*(?:秒|次|步|%)|should|then\b|can\b|must\b)/i.test(
+    !/(?:验收|验证场景|测试场景|acceptance|given\b|when\b)[\s\S]{0,250}(?:点击|输入|打开|提交|选择|发送|启动|刷新|切换|运行|修改|关闭|when\b|user\b)[^。\n]{0,100}(?:显示|应当|看到|得到|仍能|无需|不再|应能|返回|出现|保留|自动|\d+\s*(?:秒|次|步|%)|should|then\b|can\b|must\b)/i.test(
       text,
     )
   )

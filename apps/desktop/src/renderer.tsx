@@ -1,3 +1,4 @@
+import { planGaps, refersToHost } from "../../../packages/core/src/brief.js";
 import { plans, suggestKind } from "./intake.js";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -23,6 +24,19 @@ declare global {
       onEvent: (f: () => void) => () => void;
     };
   }
+}
+function inline(text: string) {
+  return text
+    .split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+    .map((part, i) =>
+      part.startsWith("**") && part.endsWith("**") ? (
+        <strong key={i}>{part.slice(2, -2)}</strong>
+      ) : part.startsWith("`") && part.endsWith("`") ? (
+        <code key={i}>{part.slice(1, -1)}</code>
+      ) : (
+        part
+      ),
+    );
 }
 function Markdown({ text }: { text: string }) {
   const blocks = text.split(/(```[\s\S]*?```)/g);
@@ -69,7 +83,7 @@ function Markdown({ text }: { text: string }) {
                     <tr>
                       {header.map((cell, k) => (
                         <th key={k} scope="col">
-                          {cell}
+                          {inline(cell)}
                         </th>
                       ))}
                     </tr>
@@ -78,7 +92,7 @@ function Markdown({ text }: { text: string }) {
                     {rows.map((row, k) => (
                       <tr key={k}>
                         {header.map((_, n) => (
-                          <td key={n}>{row[n] ?? ""}</td>
+                          <td key={n}>{inline(row[n] ?? "")}</td>
                         ))}
                       </tr>
                     ))}
@@ -92,15 +106,15 @@ function Markdown({ text }: { text: string }) {
             return React.createElement(
               `h${Math.min(h[1].length + 1, 5)}`,
               { key: `${i}-${j}` },
-              h[2],
+              inline(h[2]),
             );
           if (/^[-*]\s+/.test(line))
             return (
               <p className="list-line" key={`${i}-${j}`}>
-                • {line.slice(2)}
+                • {inline(line.slice(2))}
               </p>
             );
-          return line.trim() ? <p key={`${i}-${j}`}>{line}</p> : null;
+          return line.trim() ? <p key={`${i}-${j}`}>{inline(line)}</p> : null;
         });
       })}
     </div>
@@ -225,6 +239,8 @@ function App() {
     [error, setError] = useState(""),
     [ready, setReady] = useState(false),
     [drafts, setDrafts] = useState<Record<string, string>>({}),
+    [readingPrior, setReadingPrior] = useState(""),
+    [refId, setRefId] = useState(""),
     [saved, setSaved] = useState(""),
     [sending, setSending] = useState(false),
     [newGoal, setNewGoal] = useState(""),
@@ -330,6 +346,7 @@ function App() {
   }, [current, data.providers.length]);
   useEffect(() => {
     setAllow(false);
+    setRefId("");
     setAllowContainer(false);
   }, [current, provider]);
   useEffect(() => {
@@ -449,6 +466,7 @@ function App() {
               providerId: provider,
               allowSend: true,
               tokenLimit: limit,
+              ...(reference ? { referenceVersionId: reference.id } : {}),
               ...(repairOnce && kind !== "system" ? { repairOnce: true } : {}),
             },
             result.revision,
@@ -478,6 +496,7 @@ function App() {
             providerId: provider,
             allowSend: true,
             tokenLimit: limit,
+            ...(reference ? { referenceVersionId: reference.id } : {}),
             ...(allowContainer ? { allowContainer: true } : {}),
           },
           w.revision,
@@ -525,6 +544,7 @@ function App() {
                       "format-title": "缺少一级标题",
                       "not-empty": "正文不足 150 字符",
                       limitations: "缺少假设或局限说明",
+                      "plan-actions": "计划还缺少优先顺序或验收场景",
                       "skill-contract": "Skill 格式不完整",
                       "container-tests": "容器测试未通过",
                     }) as Record<string, string>
@@ -604,21 +624,143 @@ function App() {
       setCreating(false);
     }
   }
-  const currentBaseline = d?.baselines
-    .filter(
-      (b: any) =>
-        b.valid &&
-        b.status === "draft" &&
-        b.fingerprint === d.fingerprint &&
-        b.sealed_at,
-    )
-    .at(-1);
+  const intent = w
+    ? [
+        w.goal,
+        ...d.messages
+          .filter((m: any) => m.sender === "user" && m.purpose === "supplement")
+          .map((m: any) => m.text),
+      ].join("\n")
+    : newGoal;
+  const paper =
+    w?.kind === "document"
+      ? latestResult ||
+        (active
+          ? d.artifacts
+              .filter((a: any) => a.kind === "document" && !a.metadata.stale)
+              .at(-1)
+          : null)
+      : null;
+  const earlier =
+    paper &&
+    d.artifacts
+      .filter(
+        (a: any) =>
+          a.kind === "document" && !a.metadata.stale && a.id !== paper.id,
+      )
+      .at(-1);
+  const comparing = !!earlier && readingPrior === paper.id;
+  const reading = comparing ? earlier : paper;
+  const gaps =
+    w?.kind === "document" && latestResult && w.state !== "delivered"
+      ? planGaps(intent, latestResult.text)
+      : [];
+  const related =
+    (w?.kind ?? kind) === "document" &&
+    !active &&
+    (w?.state !== "delivered" || input.trim())
+      ? data.details
+          .flatMap((item: any) => {
+            if (
+              item.work.id === current ||
+              item.work.project_id !== (w ? pid : project) ||
+              item.work.kind !== "document" ||
+              item.work.state !== "delivered"
+            )
+              return [];
+            const doc = item.artifacts
+              .filter(
+                (a: any) =>
+                  a.kind === "document" &&
+                  a.metadata.inputFingerprint === item.inputFingerprint,
+              )
+              .at(-1);
+            if (
+              !doc ||
+              d?.artifacts.some(
+                (a: any) => a.metadata.referenceVersionId === doc.id,
+              )
+            )
+              return [];
+            const title = item.work.name;
+            const words =
+              title.toLowerCase().match(/[a-z0-9]{3,}|[一-龥]{2,}/g) ?? [];
+            const score =
+              words.filter((word: string) =>
+                intent.toLowerCase().includes(word),
+              ).length +
+              Number(refersToHost(intent) && refersToHost(title)) * 3;
+            return score ? [{ title, id: doc.id, score }] : [];
+          })
+          .sort((a: any, b: any) => b.score - a.score)
+      : [];
+  const reference = related.slice(0, 3).find((r: any) => r.id === refId);
+  const contextLine =
+    (w?.kind ?? kind) === "document" &&
+    (refersToHost(intent) ||
+      related.length > 0 ||
+      d?.artifacts.some((a: any) => a.metadata.referenceVersionId)) &&
+    !active &&
+    (w?.state !== "delivered" || input.trim()) ? (
+      <div className="context-line">
+        {refersToHost(intent) && <span>✓ 已识别为当前应用 Jojo Plan</span>}
+        {d?.artifacts
+          .filter((a: any) => a.metadata.referenceVersionId)
+          .map((a: any) => (
+            <span key={a.id}>已引用 · {a.title}</span>
+          ))}
+        {related.slice(0, 3).map((r: any) => (
+          <button
+            key={r.id}
+            aria-pressed={r.id === refId}
+            onClick={() => setRefId(r.id === refId ? "" : r.id)}
+          >
+            {r.id === refId ? "✓ 将随任务发送 · " : "＋ 引用已批准文档 · "}
+            {r.title}
+          </button>
+        ))}
+      </div>
+    ) : null;
+  const currentBaseline = gaps.length
+    ? null
+    : d?.baselines
+        .filter(
+          (b: any) =>
+            b.valid &&
+            b.status === "draft" &&
+            b.fingerprint === d.fingerprint &&
+            b.sealed_at,
+        )
+        .at(-1);
   const approvedStage =
     w?.kind === "system" &&
     d.baselines.some(
       (b: any) =>
         b.valid && b.status === "approved" && b.fingerprint === d.fingerprint,
     );
+  useEffect(() => {
+    const timeline = document.querySelector<HTMLElement>(".timeline");
+    const latest = timeline?.querySelector<HTMLElement>(
+      ".dialogue > :nth-last-child(2)",
+    );
+    if (!timeline) return;
+    const updatePosition = () => {
+      timeline.scrollTop =
+        latest && d?.messages.length > 2
+          ? Math.max(
+              0,
+              latest.getBoundingClientRect().top -
+                timeline.getBoundingClientRect().top +
+                timeline.scrollTop -
+                18,
+            )
+          : 0;
+    };
+    updatePosition();
+    const observer = new ResizeObserver(updatePosition);
+    observer.observe(timeline);
+    return () => observer.disconnect();
+  }, [current, d?.messages.length]);
   const panelTitles: any = {
     background: "其他正在运行的工作",
     settings: "模型与环境",
@@ -708,7 +850,7 @@ function App() {
         ))}
         <div className="sidebar-foot">
           <button onClick={() => open("settings")}>模型与设置</button>
-          <p>本地保存 · 真实状态</p>
+
           <small>本机版 / {JOJO_VERSION}</small>
         </div>
       </aside>
@@ -821,6 +963,7 @@ function App() {
                   )}
                 </div>
               </div>
+              {contextLine}
               <p className="scope">
                 {data.projects.find((p: any) => p.id === project)?.name ||
                   "个人项目"}{" "}
@@ -945,442 +1088,579 @@ function App() {
           </div>
         ) : (
           <>
-            <div className="heading">
-              <div>
-                <span className="eyebrow">
-                  {
-                    { system: "系统研发", skill: "Skill", document: "文档" }[
-                      w.kind as keyof typeof plans
-                    ]
-                  }{" "}
-                  · 当前要求 v{w.revision}
-                </span>
-                <h1>{w.name}</h1>
-                {w.kind === "system" && <p>当前阶段 · {d.stage.title}</p>}
-              </div>
-              <button onClick={() => open("personal")}>✦ 按你的方式</button>
-            </div>
-            {w.kind === "system" && (
-              <details className="workflow-details">
-                <summary>研发阶段 · {d.stage.title}</summary>
-                <div className="stage-strip" aria-label="研发阶段">
-                  {d.stages.map((s: any, i: number) => (
-                    <span
-                      key={s.id}
-                      className={
-                        w.state === "delivered" ||
-                        i < d.stages.findIndex((x: any) => x.id === d.stage.id)
-                          ? "passed"
-                          : s.id === d.stage.id
-                            ? "selected"
-                            : ""
-                      }
-                    >
-                      {w.state === "delivered" ||
-                      i < d.stages.findIndex((x: any) => x.id === d.stage.id)
-                        ? "✓"
-                        : i + 1}{" "}
-                      {s.title}
+            <div className={"desk" + (paper ? " has-paper" : "")}>
+              <div className="thread">
+                <div className="heading">
+                  <div>
+                    <span className="eyebrow">
+                      {
+                        {
+                          system: "系统研发",
+                          skill: "Skill",
+                          document: "文档",
+                        }[w.kind as keyof typeof plans]
+                      }{" "}
+                      · 当前要求 v{w.revision}
                     </span>
-                  ))}
+                    <h1>{w.name}</h1>
+                    {w.kind === "system" && <p>当前阶段 · {d.stage.title}</p>}
+                  </div>
+                  <button onClick={() => open("personal")}>✦ 按你的方式</button>
                 </div>
-              </details>
-            )}
-            <div className="outcome">
-              <div>
-                <strong>
-                  {w.state === "delivered"
-                    ? "当前版本已审阅通过"
-                    : active
-                      ? `正在执行${d.stage.title}`
-                      : w.state === "cancelled"
-                        ? "当前工作已取消"
-                        : w.state === "blocked" && d.latestRunError
-                          ? (
-                              {
-                                PROVIDER_TIMEOUT: "模型调用超时",
-                                PROVIDER_FAILED: "模型运行失败，请查看执行记录",
-                                PROCESS_INTERRUPTED:
-                                  "上次运行中断，请核对用量后继续",
-                              } as Record<string, string>
-                            )[d.latestRunError] || "运行未完成，请查看执行记录"
-                          : check?.metadata.passed === false
-                            ? "检查未通过，请查看下方修改建议"
-                            : approvedStage && !currentBaseline
-                              ? `前序阶段已批准，可以开始${d.stage.title}`
-                              : currentBaseline
-                                ? "结构检查完成，请核对内容和来源"
-                                : d.baselines.some((b: any) => !b.valid)
-                                  ? "要求已变化，旧依据需重新验证"
-                                  : "准备就绪，开始后会在这里显示进度"}
-                </strong>
-              </div>
-              <button onClick={() => open("delivery")}>查看约定 →</button>
-            </div>
-            <div className="execution">
-              <button onClick={() => open("execution")}>
-                <b>{running}</b> 个智能体工作中
-              </button>
-              <button onClick={() => open("execution")}>
-                <b>{jobs}</b> 个后台 Job
-              </button>
-              <span>
-                {data.providers.find((p: any) => p.id === provider)?.name ||
-                  "尚未选择模型"}
-              </span>
-            </div>
-            <div className="timeline" key={current}>
-              <section className="result-hero" aria-label="当前成果">
-                <div>
-                  <span className="eyebrow">
-                    {w.kind === "document"
-                      ? "文档"
-                      : w.kind === "skill"
-                        ? "Skill"
-                        : "项目"}
-                  </span>
-                  <h2>
-                    {active
-                      ? "正在进行 · " + d.stage.title
-                      : check?.metadata.passed === false
-                        ? "草稿需要修正"
-                        : latestResult
-                          ? w.kind === "system" && !codeResult
-                            ? "阶段成果已可查看"
-                            : w.kind === "document"
-                              ? latestResult.text
-                                  .match(/^#\s+(.+)$/m)?.[1]
-                                  ?.slice(0, 90) || "文档已可查看"
-                              : w.kind === "skill"
-                                ? "Skill 已可查看"
-                                : "程序与阶段成果"
-                          : "描述清楚，开始交付"}
-                  </h2>
-                  {latestResult && w.kind === "document" && (
-                    <div className="excerpt">
-                      {latestResult.text
-                        .replace(/^#\s+.+$/m, "")
-                        .replace(/[#*_`>|]/g, "")
-                        .trim()
-                        .slice(0, 240)}
+                {w.kind === "system" && (
+                  <details className="workflow-details">
+                    <summary>研发阶段 · {d.stage.title}</summary>
+                    <div className="stage-strip" aria-label="研发阶段">
+                      {d.stages.map((s: any, i: number) => (
+                        <span
+                          key={s.id}
+                          className={
+                            w.state === "delivered" ||
+                            i <
+                              d.stages.findIndex(
+                                (x: any) => x.id === d.stage.id,
+                              )
+                              ? "passed"
+                              : s.id === d.stage.id
+                                ? "selected"
+                                : ""
+                          }
+                        >
+                          {w.state === "delivered" ||
+                          i <
+                            d.stages.findIndex((x: any) => x.id === d.stage.id)
+                            ? "✓"
+                            : i + 1}{" "}
+                          {s.title}
+                        </span>
+                      ))}
                     </div>
-                  )}
-                  <p>
-                    {active
-                      ? latestResult
-                        ? "正在生成新版本，可先查看上一版。"
-                        : "完成后会在这里显示成果，暂时无需操作。"
-                      : d.budget?.unknown_usage
-                        ? "本次用量未知，请在「模型与设置」中核对后继续。"
-                        : check?.metadata.passed === false
-                          ? (failedChecks || "当前检查未通过") +
-                            "。重新开始时会带上检查结果。"
-                          : approvedStage &&
-                              !currentBaseline &&
-                              w.state !== "delivered"
-                            ? "上一阶段已批准，可继续" + d.stage.title
-                            : w.state === "delivered"
-                              ? "已审阅交付"
-                              : currentBaseline
-                                ? "当前版本待审阅"
-                                : latestResult
-                                  ? "可查看已有版本，尚无有效审阅依据"
-                                  : "发送需求后，成果会显示在这里。"}
-                  </p>
+                  </details>
+                )}
+                <div className="outcome">
+                  <div>
+                    <strong>
+                      {w.state === "delivered"
+                        ? "当前版本已审阅通过"
+                        : active
+                          ? `正在执行${d.stage.title}`
+                          : w.state === "cancelled"
+                            ? "当前工作已取消"
+                            : w.state === "blocked" && d.latestRunError
+                              ? (
+                                  {
+                                    PROVIDER_TIMEOUT: "模型调用超时",
+                                    PROVIDER_FAILED:
+                                      "模型运行失败，请查看执行记录",
+                                    PROCESS_INTERRUPTED:
+                                      "上次运行中断，请核对用量后继续",
+                                  } as Record<string, string>
+                                )[d.latestRunError] ||
+                                "运行未完成，请查看执行记录"
+                              : gaps.length
+                                ? "这份草稿没有回答完整"
+                                : check?.metadata.passed === false
+                                  ? "检查未通过，请查看下方修改建议"
+                                  : approvedStage && !currentBaseline
+                                    ? `前序阶段已批准，可以开始${d.stage.title}`
+                                    : currentBaseline
+                                      ? "结构检查完成，请核对内容和来源"
+                                      : d.baselines.some((b: any) => !b.valid)
+                                        ? "要求已变化，旧依据需重新验证"
+                                        : "准备就绪，开始后会在这里显示进度"}
+                    </strong>
+                  </div>
+                  <button onClick={() => open("delivery")}>查看约定 →</button>
                 </div>
-                {!!d.budget?.unknown_usage && (
-                  <button onClick={() => open("settings")}>核对用量</button>
-                )}
-                {latestResult && (
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      setSaved("");
-                      setSelectedArtifact(latestResult.id);
-                      open("artifact");
-                    }}
-                  >
-                    {w.kind === "document"
-                      ? "查看文档"
-                      : w.kind === "skill"
-                        ? "查看 Skill"
-                        : "查看阶段成果"}
+                <div className="execution">
+                  <button onClick={() => open("execution")}>
+                    <b>{running}</b> 个智能体工作中
                   </button>
-                )}
-                {w.kind === "skill" && latestResult && (
-                  <button onClick={() => open("skill-trial")}>
-                    加载并查看效果
+                  <button onClick={() => open("execution")}>
+                    <b>{jobs}</b> 个后台 Job
                   </button>
-                )}
-                {codeResult && (
-                  <div className="project-preview">
-                    <h3>运行项目</h3>
-                    <p>隔离预览使用当前源码。外部模型和联网能力需另行配置。</p>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={allowContainer}
-                        onChange={(e) => setAllowContainer(e.target.checked)}
-                      />
-                      允许 Docker 运行及首次下载官方基础镜像
-                    </label>
-                    {d.preview?.state === "starting" ? (
-                      <p role="status">正在启动项目…</p>
-                    ) : d.preview?.state === "ready" && d.preview.current ? (
+                  <span>
+                    {data.providers.find((p: any) => p.id === provider)?.name ||
+                      "尚未选择模型"}
+                  </span>
+                </div>
+                <div className="timeline" key={current}>
+                  <section className="dialogue" aria-label="工作对话">
+                    {d.messages
+                      .filter(
+                        (m: any) =>
+                          (m.sender === "user" &&
+                            m.purpose !== "memory-source") ||
+                          m.sender === "agent",
+                      )
+                      .slice(-6)
+                      .map((m: any) =>
+                        m.sender === "user" ? (
+                          <div className="utterance" key={m.id}>
+                            {m.text}
+                          </div>
+                        ) : (
+                          <div key={m.id} className="reply">
+                            <b>Jojo</b>　
+                            {m.text.match(/^#\s+(.+)$/m)?.[1]?.slice(0, 65) ||
+                              "已生成一份草稿"}
+                            {w.kind === "document" && (
+                              <p>
+                                {inline(
+                                  m.text
+                                    .split("\n")
+                                    .find(
+                                      (line: string) =>
+                                        line.trim().length > 12 &&
+                                        !/^\s*[#|`]/.test(line),
+                                    )
+                                    ?.slice(0, 110) || "",
+                                )}
+                              </p>
+                            )}
+                          </div>
+                        ),
+                      )}
+                  </section>
+                  <section className="result-hero" aria-label="当前成果">
+                    {w.kind === "document" &&
+                      !active &&
+                      latestResult &&
+                      check?.metadata.passed === false &&
+                      !gaps.length && (
+                        <p role="status">
+                          {failedChecks || "检查未通过"}
+                          。可以带上检查结果重新生成。
+                        </p>
+                      )}
+                    {!!gaps.length && !active && (
+                      <div className="gap" role="status">
+                        <strong>还缺少{gaps.join("和")}。</strong>
+                        <p>
+                          可以直接重新生成。我会结合已有对话与上版内容，给出具体改法和验证步骤。
+                        </p>
+                      </div>
+                    )}
+                    <div className="result-copy">
+                      <span className="eyebrow">
+                        {w.kind === "document"
+                          ? "文档"
+                          : w.kind === "skill"
+                            ? "Skill"
+                            : "项目"}
+                      </span>
+                      <h2>
+                        {active
+                          ? "正在进行 · " + d.stage.title
+                          : check?.metadata.passed === false
+                            ? "草稿需要修正"
+                            : latestResult
+                              ? w.kind === "system" && !codeResult
+                                ? "阶段成果已可查看"
+                                : w.kind === "document"
+                                  ? latestResult.text
+                                      .match(/^#\s+(.+)$/m)?.[1]
+                                      ?.slice(0, 90) || "文档已可查看"
+                                  : w.kind === "skill"
+                                    ? "Skill 已可查看"
+                                    : "程序与阶段成果"
+                              : "描述清楚，开始交付"}
+                      </h2>
+                      {latestResult && w.kind === "document" && (
+                        <div className="excerpt">
+                          {latestResult.text
+                            .replace(/^#\s+.+$/m, "")
+                            .replace(/[#*_`>|]/g, "")
+                            .trim()
+                            .slice(0, 240)}
+                        </div>
+                      )}
+                      <p>
+                        {active
+                          ? latestResult
+                            ? "正在生成新版本，可先查看上一版。"
+                            : "完成后会在这里显示成果，暂时无需操作。"
+                          : d.budget?.unknown_usage
+                            ? "本次用量未知，请在「模型与设置」中核对后继续。"
+                            : check?.metadata.passed === false
+                              ? (failedChecks || "当前检查未通过") +
+                                "。重新开始时会带上检查结果。"
+                              : approvedStage &&
+                                  !currentBaseline &&
+                                  w.state !== "delivered"
+                                ? "上一阶段已批准，可继续" + d.stage.title
+                                : w.state === "delivered"
+                                  ? "已审阅交付"
+                                  : currentBaseline
+                                    ? "当前版本待审阅"
+                                    : latestResult
+                                      ? "可查看已有版本，尚无有效审阅依据"
+                                      : "发送需求后，成果会显示在这里。"}
+                      </p>
+                    </div>
+                    {!!d.budget?.unknown_usage && (
+                      <button onClick={() => open("settings")}>核对用量</button>
+                    )}
+                    {latestResult && (
                       <button
                         className="primary"
-                        onClick={async () => {
-                          try {
-                            const result = await window.jojo.openPreview(
-                              current,
-                              pid,
-                            );
-                            if (result.ok === false)
-                              setError(result.error.message);
-                          } catch (error) {
-                            setError(
-                              error instanceof Error
-                                ? error.message
-                                : "项目未打开",
-                            );
-                          }
-                        }}
-                      >
-                        查看项目
-                      </button>
-                    ) : (
-                      <button
-                        disabled={!allowContainer}
-                        onClick={() =>
-                          call("preview.start", {
-                            workId: current,
-                            allowContainer: true,
-                          })
-                        }
-                      >
-                        启动项目预览
-                      </button>
-                    )}
-                    {d.preview?.state === "ready" && d.preview.current && (
-                      <p>
-                        首页已响应，可打开预览。业务和模型功能请在页面中验证。
-                      </p>
-                    )}
-                    {d.preview?.error && <p role="alert">{d.preview.error}</p>}
-                    {d.preview && (
-                      <button
-                        onClick={() =>
-                          call("preview.stop", { workId: current })
-                        }
-                      >
-                        停止预览
-                      </button>
-                    )}
-                  </div>
-                )}
-                {currentBaseline && !active && (
-                  <button onClick={() => open("delivery")}>审阅当前成果</button>
-                )}
-              </section>
-              <details className="history-details">
-                <summary>对话与历史成果 · {d.messages.length} 条记录</summary>
-                {d.messages.map((m: any) => (
-                  <article key={m.id} className="message">
-                    <div
-                      className={m.sender === "user" ? "avatar" : "avatar jojo"}
-                    >
-                      {m.sender === "user" ? "你" : "J"}
-                    </div>
-                    <div>
-                      <small>
-                        {m.sender === "user"
-                          ? "你的要求"
-                          : m.sender === "agent"
-                            ? "交付 Agent · 模型输出"
-                            : "系统记录"}
-                      </small>
-                      <Markdown text={m.text} />
-                    </div>
-                  </article>
-                ))}
-                <div className="artifact-grid">
-                  {d.artifacts
-                    .filter((a: any) => a.kind !== "prd")
-                    .map((a: any) => (
-                      <button
-                        key={a.id}
                         onClick={() => {
-                          setSelectedArtifact(a.id);
+                          setSaved("");
+                          setSelectedArtifact(latestResult.id);
                           open("artifact");
                         }}
                       >
-                        <span>
-                          {a.kind === "test_evidence" ? "VERIFY" : "ARTIFACT"}
-                        </span>
-                        <strong>
-                          {a.title} · v{a.version}
-                        </strong>
-                        <small>打开当前不可变版本 →</small>
+                        {w.kind === "document"
+                          ? "查看文档"
+                          : w.kind === "skill"
+                            ? "查看 Skill"
+                            : "查看阶段成果"}
                       </button>
+                    )}
+                    {w.kind === "skill" && latestResult && (
+                      <button onClick={() => open("skill-trial")}>
+                        加载并查看效果
+                      </button>
+                    )}
+                    {codeResult && (
+                      <div className="project-preview">
+                        <h3>运行项目</h3>
+                        <p>
+                          隔离预览使用当前源码。外部模型和联网能力需另行配置。
+                        </p>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={allowContainer}
+                            onChange={(e) =>
+                              setAllowContainer(e.target.checked)
+                            }
+                          />
+                          允许 Docker 运行及首次下载官方基础镜像
+                        </label>
+                        {d.preview?.state === "starting" ? (
+                          <p role="status">正在启动项目…</p>
+                        ) : d.preview?.state === "ready" &&
+                          d.preview.current ? (
+                          <button
+                            className="primary"
+                            onClick={async () => {
+                              try {
+                                const result = await window.jojo.openPreview(
+                                  current,
+                                  pid,
+                                );
+                                if (result.ok === false)
+                                  setError(result.error.message);
+                              } catch (error) {
+                                setError(
+                                  error instanceof Error
+                                    ? error.message
+                                    : "项目未打开",
+                                );
+                              }
+                            }}
+                          >
+                            查看项目
+                          </button>
+                        ) : (
+                          <button
+                            disabled={!allowContainer}
+                            onClick={() =>
+                              call("preview.start", {
+                                workId: current,
+                                allowContainer: true,
+                              })
+                            }
+                          >
+                            启动项目预览
+                          </button>
+                        )}
+                        {d.preview?.state === "ready" && d.preview.current && (
+                          <p>
+                            首页已响应，可打开预览。业务和模型功能请在页面中验证。
+                          </p>
+                        )}
+                        {d.preview?.error && (
+                          <p role="alert">{d.preview.error}</p>
+                        )}
+                        {d.preview && (
+                          <button
+                            onClick={() =>
+                              call("preview.stop", { workId: current })
+                            }
+                          >
+                            停止预览
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {currentBaseline && !active && !comparing && (
+                      <button onClick={() => open("delivery")}>
+                        审阅当前成果
+                      </button>
+                    )}
+                  </section>
+                  <details className="history-details">
+                    <summary>
+                      对话与历史成果 · {d.messages.length} 条记录
+                    </summary>
+                    {d.messages.map((m: any) => (
+                      <article key={m.id} className="message">
+                        <div
+                          className={
+                            m.sender === "user" ? "avatar" : "avatar jojo"
+                          }
+                        >
+                          {m.sender === "user" ? "你" : "J"}
+                        </div>
+                        <div>
+                          <small>
+                            {m.sender === "user"
+                              ? "你的要求"
+                              : m.sender === "agent"
+                                ? "交付 Agent · 模型输出"
+                                : "系统记录"}
+                          </small>
+                          <Markdown text={m.text} />
+                        </div>
+                      </article>
                     ))}
+                    <div className="artifact-grid">
+                      {d.artifacts
+                        .filter((a: any) => a.kind !== "prd")
+                        .map((a: any) => (
+                          <button
+                            key={a.id}
+                            onClick={() => {
+                              setSelectedArtifact(a.id);
+                              open("artifact");
+                            }}
+                          >
+                            <span>
+                              {a.kind === "test_evidence"
+                                ? "VERIFY"
+                                : "ARTIFACT"}
+                            </span>
+                            <strong>
+                              {a.title} · v{a.version}
+                            </strong>
+                            <small>打开当前不可变版本 →</small>
+                          </button>
+                        ))}
+                    </div>
+                  </details>
+                  <details className="checkpoint">
+                    <summary>工作详情与管理</summary>
+                    <div>
+                      <span className="eyebrow">下一步 / 可解释情境推荐</span>
+                      <button onClick={() => open("view")}>
+                        {(shownViews.current[current] || d.view).pinned
+                          ? "已固定"
+                          : "情境推荐"}{" "}
+                        · {viewText()} ›
+                      </button>
+                    </div>
+                    {shownViews.current[current]?.targetFingerprint !==
+                      d.view.targetFingerprint && (
+                      <button
+                        onClick={() => {
+                          shownViews.current[current] = d.view;
+                          setData({ ...data });
+                        }}
+                      >
+                        有新的检查点，查看更新
+                      </button>
+                    )}
+                    <h2>
+                      {w.state === "delivered"
+                        ? "当前版本已审阅通过，可以导出交接包"
+                        : (shownViews.current[current] || d.view).component ===
+                            "change"
+                          ? "先核对受影响成果，再重新运行"
+                          : approvedStage
+                            ? `已批准输入就绪，下一步：${d.stage.title}`
+                            : currentBaseline
+                              ? "阅读成果与检查依据，决定是否满足要求"
+                              : "先明确输出与验收标准，再组织执行"}
+                    </h2>
+                    <p>
+                      生成文件不等于交付完成。结构检查和用户语义审阅分别保存，均绑定当前要求。
+                    </p>
+                    <div>
+                      <button onClick={() => open("delivery")}>
+                        查看约定与依据
+                      </button>
+                      <button onClick={() => open("materials")}>
+                        材料与来源 ·{" "}
+                        {
+                          d.artifacts.filter(
+                            (a: any) => a.kind === "source_material",
+                          ).length
+                        }
+                      </button>
+                      <button onClick={() => open("change")}>
+                        修改要求 / 预演影响
+                      </button>
+                      <button onClick={exportHandoff}>导出交接包</button>
+                    </div>
+                  </details>
                 </div>
-              </details>
-              <details className="checkpoint">
-                <summary>工作详情与管理</summary>
-                <div>
-                  <span className="eyebrow">下一步 / 可解释情境推荐</span>
-                  <button onClick={() => open("view")}>
-                    {(shownViews.current[current] || d.view).pinned
-                      ? "已固定"
-                      : "情境推荐"}{" "}
-                    · {viewText()} ›
-                  </button>
-                </div>
-                {shownViews.current[current]?.targetFingerprint !==
-                  d.view.targetFingerprint && (
-                  <button
-                    onClick={() => {
-                      shownViews.current[current] = d.view;
-                      setData({ ...data });
-                    }}
-                  >
-                    有新的检查点，查看更新
-                  </button>
-                )}
-                <h2>
-                  {w.state === "delivered"
-                    ? "当前版本已审阅通过，可以导出交接包"
-                    : (shownViews.current[current] || d.view).component ===
-                        "change"
-                      ? "先核对受影响成果，再重新运行"
-                      : approvedStage
-                        ? `已批准输入就绪，下一步：${d.stage.title}`
-                        : currentBaseline
-                          ? "阅读成果与检查依据，决定是否满足要求"
-                          : "先明确输出与验收标准，再组织执行"}
-                </h2>
-                <p>
-                  生成文件不等于交付完成。结构检查和用户语义审阅分别保存，均绑定当前要求。
-                </p>
-                <div>
-                  <button onClick={() => open("delivery")}>
-                    查看约定与依据
-                  </button>
-                  <button onClick={() => open("materials")}>
-                    材料与来源 ·{" "}
-                    {
-                      d.artifacts.filter(
-                        (a: any) => a.kind === "source_material",
-                      ).length
-                    }
-                  </button>
-                  <button onClick={() => open("change")}>
-                    修改要求 / 预演影响
-                  </button>
-                  <button onClick={exportHandoff}>导出交接包</button>
-                </div>
-              </details>
-            </div>
-            <div className="composer">
-              <textarea
-                aria-label="补充要求"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                disabled={sending}
-                maxLength={20000}
-                placeholder={
-                  active
-                    ? "补充会暂停当前运行，核对用量后再继续"
-                    : "告诉 Jojo 你想补充什么，或希望怎样修改…"
-                }
-              />
-              <div>
-                <button onClick={() => open("materials")}>添加材料</button>
-                {data.providers.length ? (
-                  <select
-                    aria-label="选定模型"
-                    value={provider}
-                    onChange={(e) => setProvider(e.target.value)}
-                  >
-                    <option value="">选择模型</option>
-                    {data.providers.map((p: any) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} · {p.model_id || p.protocol}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <button onClick={() => open("settings")}>配置模型</button>
-                )}
-                <span className="send-scope">
-                  {input.trim() && (w.state === "delivered" || approvedStage)
-                    ? "补充会使原审批失效。"
-                    : ""}
-                  {provider && !active
-                    ? "发送范围包括目标、材料、前序成果与适用准则"
-                    : ""}
-                </span>
-                {input.trim() && (
-                  <button
+                <div className="composer">
+                  {contextLine}
+                  <textarea
+                    aria-label="补充要求"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
                     disabled={sending}
-                    onClick={() => void sendBrief(false)}
-                  >
-                    {active ? "暂停并保存补充" : "保存补充"}
-                  </button>
-                )}
-                {w.kind === "system" && d.stage.id === "implementation" && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={allowContainer}
-                      onChange={(e) => setAllowContainer(e.target.checked)}
-                    />
-                    允许隔离测试与首次下载官方基础镜像
-                  </label>
-                )}
-                {active ? (
-                  <button
-                    onClick={() =>
-                      call(
-                        "work.control",
-                        { workId: current, action: "pause" },
-                        w.revision,
-                      )
+                    maxLength={20000}
+                    placeholder={
+                      active
+                        ? "补充会暂停当前运行，核对用量后再继续"
+                        : "告诉 Jojo 你想补充什么，或希望怎样修改…"
                     }
-                  >
-                    暂停
-                  </button>
-                ) : provider &&
-                  (input.trim() ||
-                    (!currentBaseline &&
-                      w.state !== "delivered" &&
-                      w.state !== "cancelled")) ? (
-                  <button
-                    className="primary"
-                    disabled={
-                      sending ||
-                      !!d.budget?.unknown_usage ||
-                      (w.kind === "system" &&
-                        d.stage.id === "implementation" &&
-                        !allowContainer &&
-                        !input.trim())
-                    }
-                    onClick={() => void sendBrief(true)}
-                  >
-                    {input.trim()
-                      ? "允许发送并生成新版 ↑"
-                      : w.kind === "system"
-                        ? "允许发送并开始" + d.stage.title + " →"
-                        : failedChecks
-                          ? "允许发送并修正 ↑"
-                          : "允许发送并开始 ↑"}
-                  </button>
-                ) : null}
+                  />
+                  <div>
+                    <button onClick={() => open("materials")}>添加材料</button>
+                    {data.providers.length ? (
+                      <select
+                        aria-label="选定模型"
+                        value={provider}
+                        onChange={(e) => setProvider(e.target.value)}
+                      >
+                        <option value="">选择模型</option>
+                        {data.providers.map((p: any) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} · {p.model_id || p.protocol}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <button onClick={() => open("settings")}>配置模型</button>
+                    )}
+                    <span className="send-scope">
+                      {input.trim() &&
+                      (w.state === "delivered" || approvedStage)
+                        ? "补充会使原审批失效。"
+                        : ""}
+                      {provider && !active
+                        ? "发送目标、材料、前稿与适用准则"
+                        : ""}
+                    </span>
+                    {input.trim() && (
+                      <button
+                        disabled={sending}
+                        onClick={() => void sendBrief(false)}
+                      >
+                        {active ? "暂停并保存补充" : "保存补充"}
+                      </button>
+                    )}
+                    {w.kind === "system" && d.stage.id === "implementation" && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={allowContainer}
+                          onChange={(e) => setAllowContainer(e.target.checked)}
+                        />
+                        允许隔离测试与首次下载官方基础镜像
+                      </label>
+                    )}
+                    {active ? (
+                      <button
+                        onClick={() =>
+                          call(
+                            "work.control",
+                            { workId: current, action: "pause" },
+                            w.revision,
+                          )
+                        }
+                      >
+                        暂停
+                      </button>
+                    ) : provider &&
+                      (input.trim() ||
+                        reference ||
+                        (!currentBaseline &&
+                          w.state !== "delivered" &&
+                          w.state !== "cancelled")) ? (
+                      <button
+                        className="primary"
+                        disabled={
+                          sending ||
+                          !!d.budget?.unknown_usage ||
+                          (w.kind === "system" &&
+                            d.stage.id === "implementation" &&
+                            !allowContainer &&
+                            !input.trim())
+                        }
+                        onClick={() => void sendBrief(true)}
+                      >
+                        {input.trim()
+                          ? "允许发送并生成新版 ↑"
+                          : gaps.length || reference
+                            ? "允许发送并重写 ↑"
+                            : w.kind === "system"
+                              ? "允许发送并开始" + d.stage.title + " →"
+                              : failedChecks
+                                ? "允许发送并修正 ↑"
+                                : "允许发送并开始 ↑"}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
               </div>
+              {paper && (
+                <section className="paper" aria-label="文档正文" key={paper.id}>
+                  <header>
+                    <span>
+                      {comparing
+                        ? "历史草稿"
+                        : w.state === "delivered"
+                          ? "已交付"
+                          : active
+                            ? "上一稿"
+                            : gaps.length || check?.metadata.passed === false
+                              ? "需要修改"
+                              : "当前草稿"}
+                      　·　文档
+                    </span>
+                    {earlier && !active && (
+                      <button
+                        aria-pressed={comparing}
+                        onClick={() =>
+                          setReadingPrior(comparing ? "" : paper.id)
+                        }
+                      >
+                        {comparing ? "返回当前版本" : "查看上一稿"}
+                      </button>
+                    )}
+                    <button
+                      onClick={async () => {
+                        try {
+                          if (
+                            await window.jojo.saveMarkdown(
+                              current,
+                              pid,
+                              reading.id,
+                            )
+                          )
+                            setSaved(reading.id);
+                        } catch {
+                          setError("文档未保存，请检查目标位置。");
+                        }
+                      }}
+                    >
+                      {saved === reading.id ? "已保存" : "导出 Markdown ↓"}
+                    </button>
+                  </header>
+                  <div key={reading.id} className="paper-body">
+                    <Markdown text={reading.text} />
+                  </div>
+                </section>
+              )}
             </div>
           </>
         )}
-        <footer>Jojo Plan · 数据在本机 · 结构检查不代替专业或语义审阅</footer>
       </main>
       {panel && (
         <div className="scrim" onClick={() => setPanel("")}>

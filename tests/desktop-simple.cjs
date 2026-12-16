@@ -20,13 +20,23 @@ const server = createServer(async (req, res) => {
     "---\nname: brief-helper\ndescription: 用于整理简报\n---\n# 简报助手\n## 输入\n接收主题\n## 步骤\n提取要点\n## 输出\n一段简报\n## 正反例\n有主题时整理，无主题时询问\n## 验收与边界\n局限：本次为合成传输。\n" +
     "只使用所提供材料。".repeat(15);
   const text =
-    calls === 4
-      ? "缺少结构的合成草稿"
-      : calls === 2
-        ? skill
-        : "# 合成方案\n" +
-          "仅验证原生交互、保存与模型传输。".repeat(20) +
-          "\n## 假设与局限\n合成响应。";
+    calls === 6
+      ? "# 合成体验研究\n已批准的合成研究标记。" +
+        "这是本地回归使用的样例。".repeat(18) +
+        "\n## 局限\n没有真实访谈。"
+      : calls === 7
+        ? "# 应用改进\n空洞初稿标记。" +
+          "请先给出范围和目标，再提供足够的材料。".repeat(12) +
+          "\n## 局限\n待确认。"
+        : calls === 8
+          ? "# 让修改意见直接作用于文档\n先解决用户需要重复描述上下文的问题。以下内容是合成回归示例。\n## P0 · 保留上版\n在用户补一句修改意见时，将同一工作上版作为参考，保持原稿可读。\n**验收**：输入修改意见后应看到新文档，原稿可从历史打开。\n## P1 · 选用依据\n明确显示同项目可引用的研究，只有选中才发送。\n## 局限\n本次仅验证界面和数据传输，没有真实用户耗时数据。"
+          : calls === 4
+            ? "缺少结构的合成草稿"
+            : calls === 2
+              ? skill
+              : "# 合成方案\n" +
+                "仅验证原生交互、保存与模型传输。".repeat(20) +
+                "\n## 假设与局限\n合成响应。";
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   for (const message of [
     {
@@ -167,6 +177,60 @@ const server = createServer(async (req, res) => {
   assert.match(JSON.stringify(prompts[4]), /缺少结构的合成草稿/);
   console.log(
     "PASS one authorized repair includes the failed draft, stops for review",
+  );
+  await create("Jojo Plan 合成体验研究", "document");
+  await page.getByRole("button", { name: "审阅当前成果" }).click();
+  await page.getByRole("button", { name: "确认当前版本满足约定" }).click();
+  await page.getByLabel("关闭详情").click();
+  await page.getByRole("button", { name: "＋ 新工作" }).click();
+  await page
+    .getByLabel("需求", { exact: true })
+    .fill("给 JoJo Plan 一份 enhancement plan");
+  await page.getByRole("button", { name: /引用已批准文档/ }).waitFor();
+  await page.getByRole("button", { name: "允许发送并开始 ↑" }).click();
+  await page.locator(".gap").waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "审阅当前成果" }).count(),
+    0,
+  );
+  assert.match(JSON.stringify(prompts[6]), /本地个人 AI 桌面应用/);
+  assert.doesNotMatch(JSON.stringify(prompts[6]), /已批准的合成研究标记/);
+  await page.getByLabel("补充要求").fill("I mean this app. Make it concrete.");
+  await page.getByRole("button", { name: /引用已批准文档/ }).click();
+  await page.getByRole("button", { name: "允许发送并生成新版 ↑" }).click();
+  await page.locator(".paper").getByText("让修改意见直接作用于文档").waitFor();
+  assert.equal(calls, 8);
+  for (const phrase of [
+    "已批准的合成研究标记",
+    "空洞初稿标记",
+    "Make it concrete",
+  ])
+    assert.ok(JSON.stringify(prompts[7]).includes(phrase));
+  await page.getByRole("button", { name: "查看上一稿" }).click();
+  await page
+    .locator(".paper")
+    .getByText(/空洞初稿标记/)
+    .waitFor();
+  await page.getByRole("button", { name: "返回当前版本" }).click();
+  await page.screenshot({ path: path.join(out, "revision.png") });
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].setSize(860, 650),
+  );
+  await page.waitForFunction(() => innerWidth <= 860);
+  assert.ok(
+    await page.evaluate(() =>
+      [".paper", ".composer", ".timeline", "main"].every((sel) => {
+        const el = document.querySelector(sel);
+        return (
+          el.scrollWidth <= el.clientWidth + 1 &&
+          el.getBoundingClientRect().bottom <= innerHeight + 1
+        );
+      }),
+    ),
+  );
+  await page.screenshot({ path: path.join(out, "narrow.png") });
+  console.log(
+    "PASS plan gap, explicit reference, two-turn revision and compact side-by-side reading",
   );
   fs.writeFileSync(
     path.join(out, "results.json"),

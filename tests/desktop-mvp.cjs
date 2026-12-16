@@ -114,7 +114,7 @@ let app;
       await page.getByRole("button", { name: "保存补充" }).click();
       await page.locator(".history-details summary").click();
       await page
-        .locator(".timeline")
+        .locator(".dialogue")
         .getByText("合成补充：先明确失败边界", { exact: true })
         .waitFor();
       assert.match(
@@ -140,7 +140,7 @@ let app;
       assert.match(await page.locator(".heading").innerText(), /合成研发工作/);
       await page.getByRole("button", { name: /材料与来源 · 2/ }).waitFor();
       await page
-        .locator(".timeline")
+        .locator(".history-details")
         .getByText("合成补充：先明确失败边界", { exact: true })
         .waitFor();
       assert.equal(await page.locator(".stage-strip span").count(), 7);
