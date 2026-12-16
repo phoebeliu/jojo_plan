@@ -85,18 +85,23 @@ const server = createServer(async (req, res) => {
     await window.jojo.saveKey(r.result.id, "synthetic-key");
   }, `http://127.0.0.1:${server.address().port}/v1`);
   async function create(goal, kind) {
-    await page
-      .getByRole("button", {
-        name: calls === 0 ? "创建第一项工作 →" : "＋ 新工作",
-      })
-      .click();
-    await page
-      .getByLabel("使用模型")
-      .selectOption({ label: "合成接口 · fixture" });
+    if (calls) await page.getByRole("button", { name: "＋ 新工作" }).click();
     await page.getByLabel("需求", { exact: true }).fill(goal);
-    if (kind) await page.getByLabel("成果类型").selectOption(kind);
-    await page.getByLabel("允许将本次需求和材料发送给选定模型").check();
-    await page.getByRole("button", { name: "开始任务", exact: true }).click();
+    await page.getByLabel("使用模型").waitFor();
+    assert.match(
+      await page.getByLabel("成果类型").locator("option:checked").innerText(),
+      kind === "skill" ? /Skill/ : /文档/,
+    );
+    if (!calls) {
+      await page.screenshot({ path: path.join(out, "home.png") });
+      await page.getByText("＋ 粘贴材料").click();
+      await page
+        .getByLabel("粘贴材料", { exact: true })
+        .fill("合成参考标记123");
+    }
+    await page
+      .getByRole("button", { name: "允许发送并开始 ↑", exact: true })
+      .click();
     await page
       .getByRole("button", { name: "审阅当前成果", exact: true })
       .waitFor();
@@ -106,6 +111,7 @@ const server = createServer(async (req, res) => {
   await page.getByRole("heading", { name: "合成方案", exact: true }).waitFor();
   await page.getByLabel("关闭详情").click();
   assert.equal(calls, 1);
+  assert.match(JSON.stringify(prompts[0]), /合成参考标记123/);
   await page.screenshot({ path: path.join(out, "document.png") });
   console.log("PASS describe, start, open document without advanced controls");
   await create("制作一个整理简报的Skill", "skill");
@@ -122,6 +128,7 @@ const server = createServer(async (req, res) => {
   await page.getByRole("button", { name: "运行样例", exact: true }).click();
   await page.getByRole("heading", { name: "合成方案", exact: true }).waitFor();
   assert.equal(calls, 3);
+  assert.doesNotMatch(JSON.stringify(prompts[1]), /合成参考标记123/);
   assert.match(JSON.stringify(prompts.at(-1)), /brief-helper/);
   assert.match(JSON.stringify(prompts.at(-1)), /整理一个关于发布计划/);
   await page.screenshot({ path: path.join(out, "skill-trial.png") });

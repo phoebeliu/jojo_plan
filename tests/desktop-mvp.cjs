@@ -48,13 +48,12 @@ let app;
   await check(
     "native first-work form creates system workspace with seven related stages",
     async () => {
-      await page.getByRole("button", { name: "创建第一项工作 →" }).click();
       await page.locator(".new-options summary").click();
       await page.getByLabel("新项目名称").fill("合成项目 · 原生MVP");
       await page.getByRole("button", { name: "创建项目", exact: true }).click();
-      await page.getByLabel("工作类型").selectOption("system");
+      await page.getByLabel("成果类型").selectOption("system");
       await page.getByLabel("工作名称", { exact: true }).fill("合成研发工作");
-      await page.getByLabel("目标", { exact: true }).fill("实现合成Web API");
+      await page.getByLabel("需求", { exact: true }).fill("实现合成Web API");
       await page
         .getByLabel("验收标准（每行一条，最终需要你审阅）")
         .fill("正常请求200\n异常请求400");

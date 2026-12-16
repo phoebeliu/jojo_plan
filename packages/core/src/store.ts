@@ -358,6 +358,10 @@ export class Store {
       },
     });
     this.message(id, "user", p.goal, null, "goal");
+    if (p.initialMaterial?.trim()) {
+      this.importMaterial(id, "随需求提供的材料", p.initialMaterial, "用户粘贴");
+      this.run("UPDATE work_item SET state='draft' WHERE id=?", id);
+    }
     return this.work(id);
   }
   message(

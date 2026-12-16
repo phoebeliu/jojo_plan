@@ -1,3 +1,4 @@
+import { plans, suggestKind } from "./intake.js";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { executionLabels, processOutcome } from "./execution.js";
@@ -223,7 +224,9 @@ function App() {
     [newName, setNewName] = useState(""),
     [criteria, setCriteria] = useState(""),
     [project, setProject] = useState(""),
-    [kind, setKind] = useState("document"),
+    [override, setOverride] = useState(""),
+    [initialMaterial, setInitialMaterial] = useState(""),
+    [attach, setAttach] = useState(false),
     [runtime, setRuntime] = useState("python"),
     [allow, setAllow] = useState(false),
     [allowContainer, setAllowContainer] = useState(false),
@@ -252,6 +255,7 @@ function App() {
     [skillInput, setSkillInput] = useState(""),
     [skillTrial, setSkillTrial] = useState(""),
     [creating, setCreating] = useState(false);
+  const kind = (override || suggestKind(newGoal)) as keyof typeof plans;
   const timer = useRef<any>(null),
     panelClose = useRef<HTMLButtonElement>(null),
     opener = useRef<HTMLElement | null>(null);
@@ -372,7 +376,7 @@ function App() {
   }
   async function create(launch = false) {
     if (creating) return;
-    if (launch && (!provider || !allow)) {
+    if (launch && !provider) {
       setError("请选择模型，并允许发送这项需求。");
       return;
     }
@@ -398,11 +402,10 @@ function App() {
         "work.create",
         {
           name: newName.trim() || newGoal.trim().slice(0, 60),
-          goal: newGoal,
+          goal: newGoal.trim(),
+          ...(initialMaterial.trim() ? { initialMaterial } : {}),
           kind,
-          criteria: c.length
-            ? c
-            : ["满足工作目标，交付可查看的成果并说明依据和局限"],
+          criteria: c.length ? c : plans[kind],
           ...(kind === "system" ? { runtime } : {}),
         },
         null,
@@ -412,6 +415,11 @@ function App() {
         setCurrent(result.id);
         setPanel("");
         setNewGoal("");
+        setInitialMaterial("");
+        setAttach(false);
+        setOverride("");
+        setRuntime("python");
+        setInput("");
         setNewName("");
         setCriteria("");
         setAllow(false);
@@ -586,7 +594,20 @@ function App() {
             <small>替身计划</small>
           </div>
         </div>
-        <button className="primary new-button" onClick={() => open("new")}>
+        <button
+          className="primary new-button"
+          onClick={() => {
+            if (w) {
+              setProject(pid);
+              setCurrent("new");
+              setInput("");
+              setAllow(false);
+            }
+            document
+              .querySelector<HTMLTextAreaElement>(".intake textarea")
+              ?.focus();
+          }}
+        >
           ＋ 新工作
         </button>
         {data.projects.map((p: any) => (
@@ -647,17 +668,197 @@ function App() {
           </div>
         )}
         {!w ? (
-          <div className="empty">
-            <span className="eyebrow">PERSONAL DELIVERY AI</span>
-            <h1>
-              把想法，
-              <br />
-              交付成结果。
-            </h1>
-            <p>先约定目标，再用依据检验。你的工作、版本和准则保存在本机。</p>
-            <button className="primary" onClick={() => open("new")}>
-              创建第一项工作 →
-            </button>
+          <div className="intake-scroll">
+            <div className="panel-content intake">
+              <span className="eyebrow">JOJO PLAN　/　替身计划</span>
+              <h1>今天想完成什么？</h1>
+              <div className="brief">
+                <textarea
+                  autoFocus
+                  aria-label="需求"
+                  maxLength={20000}
+                  value={newGoal}
+                  onChange={(e) => setNewGoal(e.target.value)}
+                  placeholder="描述你想要的成果，Jojo 会帮你安排接下来的工作…"
+                />
+                {attach && (
+                  <textarea
+                    aria-label="粘贴材料"
+                    maxLength={200000}
+                    value={initialMaterial}
+                    onChange={(e) => setInitialMaterial(e.target.value)}
+                    placeholder="粘贴参考文字，作为独立来源保存。文件可在保存后添加。"
+                  />
+                )}
+                <div className="brief-row">
+                  <button
+                    aria-expanded={attach}
+                    onClick={() => setAttach(!attach)}
+                  >
+                    {initialMaterial.trim()
+                      ? "材料 · " + initialMaterial.length + " 字"
+                      : attach
+                        ? "收起材料"
+                        : "＋ 粘贴材料"}
+                  </button>
+                  <select
+                    aria-label="成果类型"
+                    value={override}
+                    onChange={(e) => setOverride(e.target.value)}
+                  >
+                    <option value="">
+                      自动 ·{" "}
+                      {
+                        {
+                          document: "文档",
+                          skill: "Skill",
+                          system: "程序 / 系统",
+                        }[suggestKind(newGoal)]
+                      }
+                    </option>
+                    <option value="document">文档</option>
+                    <option value="skill">Skill</option>
+                    <option value="system">程序 / 系统</option>
+                  </select>
+                  {data.providers.length > 0 && (
+                    <select
+                      aria-label="使用模型"
+                      value={provider}
+                      onChange={(e) => setProvider(e.target.value)}
+                    >
+                      {data.providers.map((p: any) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} · {p.model_id || p.protocol}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {data.providers.length ? (
+                    <button
+                      className="primary"
+                      disabled={creating || !newGoal.trim() || !provider}
+                      onClick={() => void create(true)}
+                    >
+                      允许发送并开始 ↑
+                    </button>
+                  ) : (
+                    <button
+                      className="primary"
+                      onClick={() => open("settings")}
+                    >
+                      配置模型
+                    </button>
+                  )}
+                </div>
+              </div>
+              <p className="scope">
+                {data.projects.find((p: any) => p.id === project)?.name ||
+                  "个人项目"}{" "}
+                ·{" "}
+                {data.providers.length
+                  ? "将需求、所附材料和适用准则发送给所选模型"
+                  : "可先保存到本机，配置模型后再开始"}
+              </p>
+              {!newGoal && (
+                <div className="ideas">
+                  {[
+                    "写一份给新人的 CI/CD 分享",
+                    "制作一个整理简报的 Skill",
+                    "开发销售穿行系统",
+                  ].map((example) => (
+                    <button
+                      key={example}
+                      onClick={() => {
+                        setNewGoal(example);
+                        document
+                          .querySelector<HTMLTextAreaElement>(
+                            ".intake textarea",
+                          )
+                          ?.focus();
+                      }}
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="intake-foot">
+                <button
+                  disabled={creating || !newGoal.trim()}
+                  onClick={() => void create()}
+                >
+                  保存交付约定
+                </button>
+                <details className="new-options">
+                  <summary>高级选项</summary>
+                  <label>
+                    项目
+                    <select
+                      value={project}
+                      onChange={(e) => setProject(e.target.value)}
+                    >
+                      {data.projects.map((p: any) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="inline">
+                    <input
+                      aria-label="新项目名称"
+                      placeholder="新项目名称"
+                      id="project-name"
+                    />
+                    <button
+                      onClick={async () => {
+                        const name = (
+                          document.getElementById(
+                            "project-name",
+                          ) as HTMLInputElement
+                        ).value;
+                        const p = await call(
+                          "project.create",
+                          { name },
+                          null,
+                          null,
+                        );
+                        if (p) setProject(p.id);
+                      }}
+                    >
+                      创建项目
+                    </button>
+                  </div>
+                  {kind === "system" && (
+                    <label>
+                      执行栈
+                      <select
+                        value={runtime}
+                        onChange={(e) => setRuntime(e.target.value)}
+                      >
+                        <option value="python">Python 标准库 Web/API</option>
+                        <option value="node">Node Web/API</option>
+                      </select>
+                    </label>
+                  )}
+                  <label>
+                    工作名称
+                    <input
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    验收标准（每行一条，最终需要你审阅）
+                    <textarea
+                      placeholder={plans[kind].join("\n")}
+                      value={criteria}
+                      onChange={(e) => setCriteria(e.target.value)}
+                    />
+                  </label>
+                </details>
+              </div>
+            </div>
           </div>
         ) : (
           <>
@@ -1089,156 +1290,6 @@ function App() {
                 <p className="error" role="alert">
                   {error}
                 </p>
-              )}
-              {panel === "new" && (
-                <>
-                  <h2>你想完成什么？</h2>
-                  <label>
-                    需求
-                    <textarea
-                      aria-label="需求"
-                      value={newGoal}
-                      onChange={(e) => setNewGoal(e.target.value)}
-                      placeholder="例如：帮我整理一份产品需求文档"
-                    />
-                  </label>
-                  <label>
-                    成果类型
-                    <select
-                      value={kind}
-                      onChange={(e) => setKind(e.target.value)}
-                    >
-                      <option value="document">文档</option>
-                      <option value="skill">Skill</option>
-                      <option value="system">程序 / 系统</option>
-                    </select>
-                  </label>
-                  <details className="new-options">
-                    <summary>高级选项</summary>
-                    <label>
-                      项目
-                      <select
-                        value={project}
-                        onChange={(e) => setProject(e.target.value)}
-                      >
-                        {data.projects.map((p: any) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <div className="inline">
-                      <input
-                        aria-label="新项目名称"
-                        placeholder="新项目名称"
-                        id="project-name"
-                      />
-                      <button
-                        onClick={async () => {
-                          const name = (
-                            document.getElementById(
-                              "project-name",
-                            ) as HTMLInputElement
-                          ).value;
-                          const p = await call(
-                            "project.create",
-                            { name },
-                            null,
-                            null,
-                          );
-                          if (p) setProject(p.id);
-                        }}
-                      >
-                        创建项目
-                      </button>
-                    </div>
-                    <label>
-                      工作类型
-                      <select
-                        value={kind}
-                        onChange={(e) => setKind(e.target.value)}
-                      >
-                        <option value="document">写文档</option>
-                        <option value="skill">制作可复用 Skill</option>
-                        <option value="system">系统研发 · 分阶段团队</option>
-                      </select>
-                    </label>
-                    {kind === "system" && (
-                      <label>
-                        执行栈
-                        <select
-                          value={runtime}
-                          onChange={(e) => setRuntime(e.target.value)}
-                        >
-                          <option value="python">Python 标准库 Web/API</option>
-                          <option value="node">Node Web/API</option>
-                        </select>
-                      </label>
-                    )}
-                    <label>
-                      工作名称
-                      <input
-                        value={newName}
-                        onChange={(e) => setNewName(e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      目标
-                      <textarea
-                        value={newGoal}
-                        onChange={(e) => setNewGoal(e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      验收标准（每行一条，最终需要你审阅）
-                      <textarea
-                        value={criteria}
-                        onChange={(e) => setCriteria(e.target.value)}
-                      />
-                    </label>
-                  </details>
-                  <label>
-                    使用模型
-                    <select
-                      value={provider}
-                      onChange={(e) => setProvider(e.target.value)}
-                    >
-                      <option value="">选择模型</option>
-                      {data.providers.map((p: any) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} · {p.model_id || p.protocol}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {!data.providers.length && (
-                    <button onClick={() => open("settings")}>配置模型</button>
-                  )}
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={allow}
-                      onChange={(e) => setAllow(e.target.checked)}
-                    />
-                    允许将本次需求和材料发送给选定模型
-                  </label>
-                  <button
-                    className="primary"
-                    disabled={
-                      creating || !newGoal.trim() || !provider || !allow
-                    }
-                    onClick={() => void create(true)}
-                  >
-                    开始任务
-                  </button>
-                  <button
-                    disabled={creating || !newGoal.trim()}
-                    onClick={() => void create()}
-                  >
-                    保存交付约定
-                  </button>
-                </>
               )}
               {panel === "skill-trial" && (
                 <>

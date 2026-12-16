@@ -700,3 +700,102 @@ footer {
 .composer-options[open] {
   flex-basis: 100%;
 }
+.intake-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+.intake {
+  width: min(830px, 100%);
+  flex: none;
+  margin: auto;
+  padding: 44px 38px;
+  overflow: visible;
+}
+.intake h1 {
+  font-size: 36px;
+  letter-spacing: -1px;
+  margin: 14px 0 26px;
+}
+.brief {
+  background: white;
+  border: 1px solid #ded9e5;
+  border-radius: 22px;
+  padding: 16px;
+  box-shadow: 0 10px 36px #4539750a;
+}
+.brief:focus-within {
+  border-color: #9886cb;
+  box-shadow: 0 8px 36px #45397512;
+}
+.brief textarea {
+  border: 0;
+  outline: 0;
+  font-size: 17px;
+  line-height: 1.7;
+  margin: 0;
+  min-height: 116px;
+  max-height: 32vh;
+  field-sizing: content;
+  resize: none;
+}
+.brief textarea + textarea {
+  border-top: 1px solid #eee;
+  font-size: 14px;
+  background: #faf9f6;
+}
+.brief-row,
+.ideas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+.brief-row select,
+.brief-row button,
+.ideas button,
+.intake-foot > button {
+  width: auto;
+  margin: 0;
+  font-size: 12px;
+  padding: 10px;
+  border: 0;
+  border-radius: 10px;
+}
+.brief-row select {
+  max-width: 180px;
+  background: #f6f5fa;
+}
+.brief-row .primary {
+  margin-left: auto;
+  font-size: 14px;
+  padding: 12px 17px;
+}
+.intake .scope {
+  color: #736f80;
+  margin: 12px 4px;
+  overflow-wrap: anywhere;
+}
+.ideas button {
+  border: 1px solid #e6e2ee;
+  color: #534876;
+  background: transparent;
+}
+.ideas button:hover {
+  background: #f1edf8;
+}
+.intake-foot {
+  margin-top: 20px;
+  color: #726d81;
+  font-size: 12px;
+}
+.intake-foot > button {
+  float: right;
+  background: transparent;
+}
+.intake-foot summary {
+  padding: 10px 0;
+}

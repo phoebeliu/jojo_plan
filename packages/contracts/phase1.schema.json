@@ -97,7 +97,9 @@
               "maxLength": 80
             }
           },
-          "required": ["name"],
+          "required": [
+            "name"
+          ],
           "additionalProperties": false
         }
       },
@@ -155,15 +157,27 @@
               "maxLength": 150
             },
             "kind": {
-              "enum": ["skill", "document", "system"]
+              "enum": [
+                "skill",
+                "document",
+                "system"
+              ]
             },
             "goal": {
               "type": "string",
               "minLength": 1,
               "maxLength": 20000
             },
+            "initialMaterial": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200000
+            },
             "runtime": {
-              "enum": ["node", "python"]
+              "enum": [
+                "node",
+                "python"
+              ]
             },
             "criteria": {
               "type": "array",
@@ -176,7 +190,12 @@
               }
             }
           },
-          "required": ["name", "kind", "goal", "criteria"],
+          "required": [
+            "name",
+            "kind",
+            "goal",
+            "criteria"
+          ],
           "additionalProperties": false
         }
       },
@@ -248,7 +267,12 @@
               "const": true
             }
           },
-          "required": ["workId", "providerId", "allowSend", "tokenLimit"],
+          "required": [
+            "workId",
+            "providerId",
+            "allowSend",
+            "tokenLimit"
+          ],
           "additionalProperties": false
         }
       },
@@ -305,10 +329,17 @@
               "format": "uuid"
             },
             "action": {
-              "enum": ["pause", "resume", "cancel"]
+              "enum": [
+                "pause",
+                "resume",
+                "cancel"
+              ]
             }
           },
-          "required": ["workId", "action"],
+          "required": [
+            "workId",
+            "action"
+          ],
           "additionalProperties": false
         }
       },
@@ -370,10 +401,16 @@
               "maxLength": 20000
             },
             "purpose": {
-              "enum": ["supplement", "memory-source"]
+              "enum": [
+                "supplement",
+                "memory-source"
+              ]
             }
           },
-          "required": ["workId", "text"],
+          "required": [
+            "workId",
+            "text"
+          ],
           "additionalProperties": false
         }
       },
@@ -534,7 +571,12 @@
               "maxLength": 2000
             }
           },
-          "required": ["workId", "name", "text", "origin"],
+          "required": [
+            "workId",
+            "name",
+            "text",
+            "origin"
+          ],
           "additionalProperties": false
         }
       },
@@ -604,7 +646,11 @@
               "maxLength": 120
             },
             "verdict": {
-              "enum": ["passed", "failed", "inconclusive"]
+              "enum": [
+                "passed",
+                "failed",
+                "inconclusive"
+              ]
             },
             "environment": {
               "type": "string",
@@ -704,7 +750,11 @@
               "maxLength": 20000
             }
           },
-          "required": ["workId", "stage", "reason"],
+          "required": [
+            "workId",
+            "stage",
+            "reason"
+          ],
           "additionalProperties": false
         }
       },
@@ -769,7 +819,11 @@
               "const": true
             }
           },
-          "required": ["workId", "url", "allowFetch"],
+          "required": [
+            "workId",
+            "url",
+            "allowFetch"
+          ],
           "additionalProperties": false
         }
       },
@@ -830,7 +884,10 @@
               "format": "uuid"
             }
           },
-          "required": ["workId", "versionId"],
+          "required": [
+            "workId",
+            "versionId"
+          ],
           "additionalProperties": false
         }
       },
@@ -890,7 +947,10 @@
               "const": true
             }
           },
-          "required": ["workId", "allowContainer"],
+          "required": [
+            "workId",
+            "allowContainer"
+          ],
           "additionalProperties": false
         }
       },
@@ -947,7 +1007,9 @@
               "format": "uuid"
             }
           },
-          "required": ["workId"],
+          "required": [
+            "workId"
+          ],
           "additionalProperties": false
         }
       },
@@ -1004,7 +1066,9 @@
               "format": "uuid"
             }
           },
-          "required": ["workId"],
+          "required": [
+            "workId"
+          ],
           "additionalProperties": false
         }
       },
@@ -1077,7 +1141,12 @@
               "maxLength": 150
             }
           },
-          "required": ["name", "protocol", "baseUrl", "modelId"],
+          "required": [
+            "name",
+            "protocol",
+            "baseUrl",
+            "modelId"
+          ],
           "additionalProperties": false
         }
       },
@@ -1134,7 +1203,9 @@
               "format": "uuid"
             }
           },
-          "required": ["providerId"],
+          "required": [
+            "providerId"
+          ],
           "additionalProperties": false
         }
       },
@@ -1196,7 +1267,10 @@
               "maxLength": 20000
             },
             "verdict": {
-              "enum": ["approve", "request_changes"]
+              "enum": [
+                "approve",
+                "request_changes"
+              ]
             },
             "reason": {
               "type": "string",
@@ -1204,7 +1278,12 @@
               "maxLength": 20000
             }
           },
-          "required": ["workId", "fingerprint", "verdict", "reason"],
+          "required": [
+            "workId",
+            "fingerprint",
+            "verdict",
+            "reason"
+          ],
           "additionalProperties": false
         }
       },
@@ -1276,7 +1355,11 @@
               }
             }
           },
-          "required": ["workId", "goal", "criteria"],
+          "required": [
+            "workId",
+            "goal",
+            "criteria"
+          ],
           "additionalProperties": false
         }
       },
@@ -1353,7 +1436,12 @@
               }
             }
           },
-          "required": ["workId", "previewFingerprint", "goal", "criteria"],
+          "required": [
+            "workId",
+            "previewFingerprint",
+            "goal",
+            "criteria"
+          ],
           "additionalProperties": false
         }
       },
@@ -1418,7 +1506,11 @@
               "maxLength": 20000
             }
           },
-          "required": ["workId", "acceptConservativeCharge", "reason"],
+          "required": [
+            "workId",
+            "acceptConservativeCharge",
+            "reason"
+          ],
           "additionalProperties": false
         }
       },
@@ -1527,7 +1619,9 @@
               "format": "uuid"
             }
           },
-          "required": ["backupId"],
+          "required": [
+            "backupId"
+          ],
           "additionalProperties": false
         }
       },
@@ -1583,7 +1677,9 @@
               "type": "boolean"
             }
           },
-          "required": ["enabled"],
+          "required": [
+            "enabled"
+          ],
           "additionalProperties": false
         }
       },
@@ -1640,7 +1736,9 @@
               "format": "uuid"
             }
           },
-          "required": ["workId"],
+          "required": [
+            "workId"
+          ],
           "additionalProperties": false
         }
       },
@@ -1704,7 +1802,9 @@
               ]
             }
           },
-          "required": ["workId"],
+          "required": [
+            "workId"
+          ],
           "additionalProperties": false
         }
       },
@@ -1757,10 +1857,18 @@
           "type": "object",
           "properties": {
             "kind": {
-              "enum": ["preference", "project_rule", "method"]
+              "enum": [
+                "preference",
+                "project_rule",
+                "method"
+              ]
             },
             "scope": {
-              "enum": ["personal", "project", "work"]
+              "enum": [
+                "personal",
+                "project",
+                "work"
+              ]
             },
             "workId": {
               "anyOf": [
@@ -1786,19 +1894,29 @@
                 "type": "object",
                 "properties": {
                   "type": {
-                    "enum": ["message", "artifact", "decision"]
+                    "enum": [
+                      "message",
+                      "artifact",
+                      "decision"
+                    ]
                   },
                   "id": {
                     "type": "string",
                     "format": "uuid"
                   }
                 },
-                "required": ["type", "id"],
+                "required": [
+                  "type",
+                  "id"
+                ],
                 "additionalProperties": false
               }
             },
             "sensitivity": {
-              "enum": ["internal", "restricted"]
+              "enum": [
+                "internal",
+                "restricted"
+              ]
             },
             "expiresAt": {
               "anyOf": [
@@ -1817,7 +1935,11 @@
               "maxItems": 3,
               "uniqueItems": true,
               "items": {
-                "enum": ["skill", "document", "system"]
+                "enum": [
+                  "skill",
+                  "document",
+                  "system"
+                ]
               }
             }
           },
@@ -1886,7 +2008,9 @@
               "format": "uuid"
             }
           },
-          "required": ["memoryId"],
+          "required": [
+            "memoryId"
+          ],
           "additionalProperties": false
         }
       },
@@ -1955,19 +2079,30 @@
                 "type": "object",
                 "properties": {
                   "type": {
-                    "enum": ["message", "artifact", "decision"]
+                    "enum": [
+                      "message",
+                      "artifact",
+                      "decision"
+                    ]
                   },
                   "id": {
                     "type": "string",
                     "format": "uuid"
                   }
                 },
-                "required": ["type", "id"],
+                "required": [
+                  "type",
+                  "id"
+                ],
                 "additionalProperties": false
               }
             }
           },
-          "required": ["memoryId", "statement", "sourceRefs"],
+          "required": [
+            "memoryId",
+            "statement",
+            "sourceRefs"
+          ],
           "additionalProperties": false
         }
       },
@@ -2027,7 +2162,10 @@
               "type": "boolean"
             }
           },
-          "required": ["memoryId", "disabled"],
+          "required": [
+            "memoryId",
+            "disabled"
+          ],
           "additionalProperties": false
         }
       },
@@ -2084,7 +2222,9 @@
               "format": "uuid"
             }
           },
-          "required": ["memoryId"],
+          "required": [
+            "memoryId"
+          ],
           "additionalProperties": false
         }
       },
@@ -2148,7 +2288,9 @@
               ]
             }
           },
-          "required": ["workId"],
+          "required": [
+            "workId"
+          ],
           "additionalProperties": false
         }
       },
@@ -2223,7 +2365,10 @@
                 "type": "object",
                 "properties": {
                   "kind": {
-                    "enum": ["positive", "negative"]
+                    "enum": [
+                      "positive",
+                      "negative"
+                    ]
                   },
                   "input": {
                     "type": "string",
@@ -2326,7 +2471,10 @@
               "format": "uuid"
             }
           },
-          "required": ["memoryId", "evidenceVersionId"],
+          "required": [
+            "memoryId",
+            "evidenceVersionId"
+          ],
           "additionalProperties": false
         }
       },
@@ -2383,7 +2531,9 @@
               "format": "uuid"
             }
           },
-          "required": ["workId"],
+          "required": [
+            "workId"
+          ],
           "additionalProperties": false
         }
       },
@@ -2443,7 +2593,10 @@
               "type": "boolean"
             }
           },
-          "required": ["workId", "enabled"],
+          "required": [
+            "workId",
+            "enabled"
+          ],
           "additionalProperties": false
         }
       },
@@ -2537,7 +2690,10 @@
                     "minimum": 1
                   }
                 },
-                "required": ["id", "revision"],
+                "required": [
+                  "id",
+                  "revision"
+                ],
                 "additionalProperties": false
               }
             },
@@ -2616,7 +2772,9 @@
               "format": "uuid"
             }
           },
-          "required": ["workId"],
+          "required": [
+            "workId"
+          ],
           "additionalProperties": false
         }
       },
@@ -2683,7 +2841,10 @@
               ]
             }
           },
-          "required": ["workId", "componentId"],
+          "required": [
+            "workId",
+            "componentId"
+          ],
           "additionalProperties": false
         }
       },
@@ -2740,7 +2901,9 @@
               "format": "uuid"
             }
           },
-          "required": ["workId"],
+          "required": [
+            "workId"
+          ],
           "additionalProperties": false
         }
       },

@@ -41,17 +41,16 @@ let app;
   await check(
     "Python is selectable and stored in real work contract",
     async () => {
-      await page.getByRole("button", { name: "创建第一项工作 →" }).click();
       await page.locator(".new-options summary").click();
       await page.getByLabel("新项目名称").fill("审计项目 · 原生材料验收");
       await page.getByRole("button", { name: "创建项目", exact: true }).click();
-      await page.getByLabel("工作类型").selectOption("system");
+      await page.getByLabel("成果类型").selectOption("system");
       await page.getByLabel("执行栈").selectOption("python");
       await page
         .getByLabel("工作名称", { exact: true })
         .fill("销售穿行公开材料");
       await page
-        .getByLabel("目标", { exact: true })
+        .getByLabel("需求", { exact: true })
         .fill("研究公开披露，不冒充审计认证");
       await page
         .getByLabel("验收标准（每行一条，最终需要你审阅）")

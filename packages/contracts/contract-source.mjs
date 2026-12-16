@@ -54,6 +54,7 @@ export const payloads = {
       name: { ...str, maxLength: 150 },
       kind: { enum: ["skill", "document", "system"] },
       goal: str,
+      initialMaterial: { ...str, maxLength: 200000 },
       runtime: { enum: ["node", "python"] },
       criteria: {
         type: "array",
