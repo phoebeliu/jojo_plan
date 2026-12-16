@@ -1279,3 +1279,60 @@ footer {
 .reply b {
   margin-right: 7px;
 }
+.revision-toolbar {
+  padding: 0 24px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: #537364;
+  font-size: 12px;
+}
+.revision-toolbar select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  border: 1px solid #e4dfeb;
+  color: #5c4ca5;
+  background: white;
+  border-radius: 8px;
+  padding: 7px;
+}
+.composer .edit-label {
+  display: flex;
+  justify-content: space-between;
+  background: #f3f1fc;
+  border-radius: 9px;
+  padding: 6px 10px;
+  color: #514799;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.compare pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  padding: 15px;
+  border-radius: 10px;
+}
+.compare pre:first-of-type {
+  background: #fff2ec;
+  color: #75412f;
+}
+.compare pre:last-of-type {
+  background: #edfaf1;
+  color: #235538;
+}
+.elapsed {
+  font-size: 13px;
+  margin: 18px 0;
+  color: #5c4ca5;
+}
+.elapsed i {
+  display: inline-block;
+  height: 8px;
+  width: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 8px;
+}

@@ -1,3 +1,4 @@
+import { sections, changedRange } from "../../../packages/core/src/sections.js";
 import { planGaps, refersToHost } from "../../../packages/core/src/brief.js";
 import { plans, suggestKind } from "./intake.js";
 import React, { useState, useEffect, useRef } from "react";
@@ -37,6 +38,24 @@ function inline(text: string) {
         part
       ),
     );
+}
+function RunningTime({ since }: { since: string }) {
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const seconds = Math.max(0, Math.floor((clock - Date.parse(since)) / 1000));
+  return (
+    <div className="elapsed">
+      <i />
+      正在等待模型返回 · {Math.floor(seconds / 60)}:
+      {String(seconds % 60).padStart(2, "0")}
+      {seconds >= 45 && (
+        <p>可以先处理其他工作。暂停会中止本次调用，用量可能需要核对。</p>
+      )}
+    </div>
+  );
 }
 function Markdown({ text }: { text: string }) {
   const blocks = text.split(/(```[\s\S]*?```)/g);
@@ -239,6 +258,10 @@ function App() {
     [error, setError] = useState(""),
     [ready, setReady] = useState(false),
     [drafts, setDrafts] = useState<Record<string, string>>({}),
+    [selection, setSelection] = useState<{ id: string; index: number } | null>(
+      null,
+    ),
+    [showDiff, setShowDiff] = useState(""),
     [readingPrior, setReadingPrior] = useState(""),
     [refId, setRefId] = useState(""),
     [saved, setSaved] = useState(""),
@@ -479,8 +502,32 @@ function App() {
   }
   async function sendBrief(launch: boolean) {
     if (sending || (launch && (!provider || active))) return;
+    if (selected && (!input.trim() || input.length > 4000 || !launch)) return;
     setSending(true);
     try {
+      if (selected && selection && paper) {
+        const r = await call(
+          "work.start",
+          {
+            workId: current,
+            providerId: provider,
+            allowSend: true,
+            tokenLimit: limit,
+            sectionEdit: {
+              versionId: paper.id,
+              index: selection.index,
+              instruction: input.trim(),
+            },
+          },
+          w.revision,
+          pid,
+        );
+        if (r) {
+          setInput("");
+          setSelection(null);
+        }
+        return;
+      }
       if (input.trim()) {
         if (
           !(await call("conversation.send", { workId: current, text: input }))
@@ -544,6 +591,8 @@ function App() {
                       "format-title": "缺少一级标题",
                       "not-empty": "正文不足 150 字符",
                       limitations: "缺少假设或局限说明",
+                      "invalid-fragment":
+                        "局部修订没有得到可用正文，未改动原文",
                       "plan-actions": "计划还缺少优先顺序或验收场景",
                       "skill-contract": "Skill 格式不完整",
                       "container-tests": "容器测试未通过",
@@ -651,12 +700,29 @@ function App() {
       .at(-1);
   const comparing = !!earlier && readingPrior === paper.id;
   const reading = comparing ? earlier : paper;
+  const parts = React.useMemo(
+    () =>
+      paper && !paper.metadata.isSimulation && !paper.metadata.stale
+        ? sections(paper.text)
+        : [],
+    [paper?.id],
+  );
+  const selected =
+    selection && selection.id === paper?.id && !active
+      ? parts[selection.index]
+      : null;
+  const delta = React.useMemo(
+    () => (earlier && paper ? changedRange(earlier.text, paper.text) : null),
+    [earlier?.id, paper?.id],
+  );
+  const differences = !!delta && paper.id === showDiff && !comparing;
   const gaps =
     w?.kind === "document" && latestResult && w.state !== "delivered"
       ? planGaps(intent, latestResult.text)
       : [];
   const related =
     (w?.kind ?? kind) === "document" &&
+    !selected &&
     !active &&
     (w?.state !== "delivered" || input.trim())
       ? data.details
@@ -1223,6 +1289,21 @@ function App() {
                       )}
                   </section>
                   <section className="result-hero" aria-label="当前成果">
+                    {active &&
+                      d.tasks.some(
+                        (t: any) =>
+                          t.state === "running" && t.role !== "source-tool",
+                      ) && (
+                        <RunningTime
+                          since={
+                            d.tasks.find(
+                              (t: any) =>
+                                t.state === "running" &&
+                                t.role !== "source-tool",
+                            ).created_at
+                          }
+                        />
+                      )}
                     {w.kind === "document" &&
                       !active &&
                       latestResult &&
@@ -1507,17 +1588,31 @@ function App() {
                   </details>
                 </div>
                 <div className="composer">
-                  {contextLine}
+                  {selected ? (
+                    <div className="edit-label">
+                      只改「{selected.title}」
+                      <button
+                        aria-label="取消局部修改"
+                        onClick={() => setSelection(null)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ) : (
+                    contextLine
+                  )}
                   <textarea
                     aria-label="补充要求"
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     disabled={sending}
-                    maxLength={20000}
+                    maxLength={selected ? 4000 : 20000}
                     placeholder={
-                      active
-                        ? "补充会暂停当前运行，核对用量后再继续"
-                        : "告诉 Jojo 你想补充什么，或希望怎样修改…"
+                      selected
+                        ? "这一节要怎么改？其他章节将保持原样。"
+                        : active
+                          ? "补充会暂停当前运行，核对用量后再继续"
+                          : "告诉 Jojo 你想补充什么，或希望怎样修改…"
                     }
                   />
                   <div>
@@ -1547,7 +1642,7 @@ function App() {
                         ? "发送目标、材料、前稿与适用准则"
                         : ""}
                     </span>
-                    {input.trim() && (
+                    {input.trim() && !selected && (
                       <button
                         disabled={sending}
                         onClick={() => void sendBrief(false)}
@@ -1587,6 +1682,8 @@ function App() {
                         className="primary"
                         disabled={
                           sending ||
+                          (selected &&
+                            (!input.trim() || input.length > 4000)) ||
                           !!d.budget?.unknown_usage ||
                           (w.kind === "system" &&
                             d.stage.id === "implementation" &&
@@ -1595,15 +1692,17 @@ function App() {
                         }
                         onClick={() => void sendBrief(true)}
                       >
-                        {input.trim()
-                          ? "允许发送并生成新版 ↑"
-                          : gaps.length || reference
-                            ? "允许发送并重写 ↑"
-                            : w.kind === "system"
-                              ? "允许发送并开始" + d.stage.title + " →"
-                              : failedChecks
-                                ? "允许发送并修正 ↑"
-                                : "允许发送并开始 ↑"}
+                        {selected
+                          ? "允许发送并修改本节 ↑"
+                          : input.trim()
+                            ? "允许发送并生成新版 ↑"
+                            : gaps.length || reference
+                              ? "允许发送并重写 ↑"
+                              : w.kind === "system"
+                                ? "允许发送并开始" + d.stage.title + " →"
+                                : failedChecks
+                                  ? "允许发送并修正 ↑"
+                                  : "允许发送并开始 ↑"}
                       </button>
                     ) : null}
                   </div>
@@ -1624,7 +1723,15 @@ function App() {
                               : "当前草稿"}
                       　·　文档
                     </span>
-                    {earlier && !active && (
+                    {earlier && !active && !comparing && !selected && (
+                      <button
+                        aria-pressed={differences}
+                        onClick={() => setShowDiff(differences ? "" : paper.id)}
+                      >
+                        {differences ? "返回正文" : "看改动"}
+                      </button>
+                    )}
+                    {earlier && !active && !differences && !selected && (
                       <button
                         aria-pressed={comparing}
                         onClick={() =>
@@ -1653,8 +1760,71 @@ function App() {
                       {saved === reading.id ? "已保存" : "导出 Markdown ↓"}
                     </button>
                   </header>
-                  <div key={reading.id} className="paper-body">
-                    <Markdown text={reading.text} />
+                  {!active && !comparing && !differences && !!parts.length && (
+                    <div className="revision-toolbar">
+                      <select
+                        aria-label="修改范围"
+                        disabled={sending}
+                        value={selected ? String(selection?.index) : ""}
+                        onChange={(e) => {
+                          setRefId("");
+                          setSelection(
+                            e.target.value === ""
+                              ? null
+                              : { id: paper.id, index: Number(e.target.value) },
+                          );
+                          document
+                            .querySelector<HTMLTextAreaElement>(
+                              ".composer textarea",
+                            )
+                            ?.focus();
+                        }}
+                      >
+                        <option value="">修改全文</option>
+                        {parts.map((part, i) => (
+                          <option key={part.start} value={i}>
+                            只改第 {i + 1} 节 · {part.title}
+                          </option>
+                        ))}
+                      </select>
+                      {paper.metadata.sectionApplied && (
+                        <span>
+                          已修改「{paper.metadata.sectionTitle}」，其余原文保留
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <div
+                    key={reading.id + String(differences)}
+                    className="paper-body"
+                  >
+                    {differences && delta ? (
+                      <div className="markdown compare">
+                        <h3>
+                          {paper.metadata.sectionApplied
+                            ? "本次只改了「" +
+                              paper.metadata.sectionTitle +
+                              "」"
+                            : "与上一稿对比"}
+                        </h3>
+                        {!delta.before && !delta.after ? (
+                          <p>两稿正文相同。</p>
+                        ) : (
+                          <>
+                            <p>
+                              从第 {delta.start}{" "}
+                              行开始，省略了相同的开头与结尾。
+                            </p>
+                            <h4>修改前</h4>
+                            <pre>{delta.before || "（空）"}</pre>
+                            <h4>修改后</h4>
+                            <pre>{delta.after || "（空）"}</pre>
+                          </>
+                        )}
+                      </div>
+                    ) : (
+                      <Markdown text={reading.text} />
+                    )}
                   </div>
                 </section>
               )}

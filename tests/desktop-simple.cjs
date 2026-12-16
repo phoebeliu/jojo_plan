@@ -20,23 +20,25 @@ const server = createServer(async (req, res) => {
     "---\nname: brief-helper\ndescription: 用于整理简报\n---\n# 简报助手\n## 输入\n接收主题\n## 步骤\n提取要点\n## 输出\n一段简报\n## 正反例\n有主题时整理，无主题时询问\n## 验收与边界\n局限：本次为合成传输。\n" +
     "只使用所提供材料。".repeat(15);
   const text =
-    calls === 6
-      ? "# 合成体验研究\n已批准的合成研究标记。" +
-        "这是本地回归使用的样例。".repeat(18) +
-        "\n## 局限\n没有真实访谈。"
-      : calls === 7
-        ? "# 应用改进\n空洞初稿标记。" +
-          "请先给出范围和目标，再提供足够的材料。".repeat(12) +
-          "\n## 局限\n待确认。"
-        : calls === 8
-          ? "# 让修改意见直接作用于文档\n先解决用户需要重复描述上下文的问题。以下内容是合成回归示例。\n## P0 · 保留上版\n在用户补一句修改意见时，将同一工作上版作为参考，保持原稿可读。\n**验收**：输入修改意见后应看到新文档，原稿可从历史打开。\n## P1 · 选用依据\n明确显示同项目可引用的研究，只有选中才发送。\n## 局限\n本次仅验证界面和数据传输，没有真实用户耗时数据。"
-          : calls === 4
-            ? "缺少结构的合成草稿"
-            : calls === 2
-              ? skill
-              : "# 合成方案\n" +
-                "仅验证原生交互、保存与模型传输。".repeat(20) +
-                "\n## 假设与局限\n合成响应。";
+    calls === 9
+      ? "用户选中一份已批准研究后，Jojo 将版本加入本次材料。验收：选择文档后应显示来源名称。"
+      : calls === 6
+        ? "# 合成体验研究\n已批准的合成研究标记。" +
+          "这是本地回归使用的样例。".repeat(18) +
+          "\n## 局限\n没有真实访谈。"
+        : calls === 7
+          ? "# 应用改进\n空洞初稿标记。" +
+            "请先给出范围和目标，再提供足够的材料。".repeat(12) +
+            "\n## 局限\n待确认。"
+          : calls === 8
+            ? "# 让修改意见直接作用于文档\n先解决用户需要重复描述上下文的问题。以下内容是合成回归示例。\n## P0 · 保留上版\n在用户补一句修改意见时，将同一工作上版作为参考，保持原稿可读。\n**验收**：输入修改意见后应看到新文档，原稿可从历史打开。\n## P1 · 选用依据\n明确显示同项目可引用的研究，只有选中才发送。\n## 局限\n本次仅验证界面和数据传输，没有真实用户耗时数据。"
+            : calls === 4
+              ? "缺少结构的合成草稿"
+              : calls === 2
+                ? skill
+                : "# 合成方案\n" +
+                  "仅验证原生交互、保存与模型传输。".repeat(20) +
+                  "\n## 假设与局限\n合成响应。";
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   for (const message of [
     {
@@ -213,6 +215,27 @@ const server = createServer(async (req, res) => {
     .waitFor();
   await page.getByRole("button", { name: "返回当前版本" }).click();
   await page.screenshot({ path: path.join(out, "revision.png") });
+  const paperText = await page.locator(".paper-body").innerText();
+  await page.getByLabel("修改范围").selectOption("1");
+  await page.getByLabel("补充要求").fill("加上可测试的场景");
+  await page.getByRole("button", { name: "允许发送并修改本节 ↑" }).click();
+  await page.getByText(/已修改「P1/).waitFor();
+  assert.equal(calls, 9);
+  assert.equal(
+    await page.locator(".paper-body").innerText(),
+    paperText.replace(
+      "明确显示同项目可引用的研究，只有选中才发送。",
+      "用户选中一份已批准研究后，Jojo 将版本加入本次材料。验收：选择文档后应显示来源名称。",
+    ),
+  );
+  await page.getByRole("button", { name: "看改动", exact: true }).click();
+  assert.match(await page.locator(".compare").innerText(), /只有选中才发送/);
+  assert.match(await page.locator(".compare").innerText(), /应显示来源名称/);
+  await page.screenshot({ path: path.join(out, "changes.png") });
+  await page.getByRole("button", { name: "返回正文" }).click();
+  console.log(
+    "PASS scoped revision preserves every unrelated section and shows changes",
+  );
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setSize(860, 650),
   );
