@@ -263,6 +263,9 @@
               "minimum": 2000,
               "maximum": 2000000
             },
+            "repairOnce": {
+              "const": true
+            },
             "allowContainer": {
               "const": true
             }

@@ -71,6 +71,7 @@ export const payloads = {
       providerId: id,
       allowSend: { const: true },
       tokenLimit: { type: "integer", minimum: 2000, maximum: 2000000 },
+      repairOnce: { const: true },
       allowContainer: { const: true },
     },
     ["workId", "providerId", "allowSend", "tokenLimit"],

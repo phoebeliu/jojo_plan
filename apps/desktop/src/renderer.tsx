@@ -226,6 +226,7 @@ function App() {
     [project, setProject] = useState(""),
     [override, setOverride] = useState(""),
     [initialMaterial, setInitialMaterial] = useState(""),
+    [repairOnce, setRepairOnce] = useState(false),
     [attach, setAttach] = useState(false),
     [runtime, setRuntime] = useState("python"),
     [allow, setAllow] = useState(false),
@@ -414,6 +415,7 @@ function App() {
       if (result) {
         setCurrent(result.id);
         setPanel("");
+        setRepairOnce(false);
         setNewGoal("");
         setInitialMaterial("");
         setAttach(false);
@@ -431,6 +433,7 @@ function App() {
               providerId: provider,
               allowSend: true,
               tokenLimit: limit,
+              ...(repairOnce && kind !== "system" ? { repairOnce: true } : {}),
             },
             result.revision,
             projectId,
@@ -475,6 +478,37 @@ function App() {
         a.metadata.inputFingerprint === d.inputFingerprint,
     )
     .at(-1);
+  const check =
+    latestResult &&
+    d.artifacts.find(
+      (a: any) =>
+        a.metadata.purpose === "document-structure" &&
+        a.metadata.targetVersionId === latestResult.id,
+    );
+  const failedChecks =
+    check?.metadata.passed === false
+      ? (() => {
+          try {
+            return JSON.parse(check.text)
+              .checks.filter((c: any) => !c.pass)
+              .map(
+                (c: any) =>
+                  (
+                    ({
+                      "format-title": "缺少一级标题",
+                      "not-empty": "正文不足 150 字符",
+                      limitations: "缺少假设或局限说明",
+                      "skill-contract": "Skill 格式不完整",
+                      "container-tests": "容器测试未通过",
+                    }) as Record<string, string>
+                  )[c.id] || c.id,
+              )
+              .join("、");
+          } catch {
+            return "";
+          }
+        })()
+      : "";
   const codeResult = d?.implementation;
   const trial = data.details.find(
     (detail: any) => detail.work.id === skillTrial,
@@ -598,7 +632,8 @@ function App() {
           className="primary new-button"
           onClick={() => {
             if (w) {
-              setProject(pid);
+              if (!newGoal && !initialMaterial && !criteria && !newName)
+                setProject(pid);
               setCurrent("new");
               setInput("");
               setAllow(false);
@@ -621,6 +656,7 @@ function App() {
                   data-work-id={x.id}
                   className={x.id === current ? "nav active" : "nav"}
                   onClick={() => {
+                    setInput("");
                     setCurrent(x.id);
                     setAllow(false);
                     setPanel("");
@@ -759,6 +795,9 @@ function App() {
                   ? "将需求、所附材料和适用准则发送给所选模型"
                   : "可先保存到本机，配置模型后再开始"}
               </p>
+              {repairOnce && kind !== "system" && (
+                <p>已允许一次自动修正，最多调用两次模型。</p>
+              )}
               {!newGoal && (
                 <div className="ideas">
                   {[
@@ -791,6 +830,16 @@ function App() {
                 </button>
                 <details className="new-options">
                   <summary>高级选项</summary>
+                  {kind !== "system" && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={repairOnce}
+                        onChange={(e) => setRepairOnce(e.target.checked)}
+                      />
+                      结构检查失败时，允许在预算内再发送一次草稿和检查结果以修正
+                    </label>
+                  )}
                   <label>
                     项目
                     <select
@@ -955,20 +1004,37 @@ function App() {
                         : "项目"}
                   </span>
                   <h2>
-                    {latestResult
-                      ? w.kind === "system" && !codeResult
-                        ? "阶段成果已可查看"
-                        : "你的成果已可查看"
-                      : "描述清楚，开始交付"}
+                    {active
+                      ? "正在进行 · " + d.stage.title
+                      : check?.metadata.passed === false
+                        ? "草稿需要修正"
+                        : latestResult
+                          ? w.kind === "system" && !codeResult
+                            ? "阶段成果已可查看"
+                            : "你的成果已可查看"
+                          : "描述清楚，开始交付"}
                   </h2>
                   <p>
                     {active
-                      ? "正在处理，已有成果可以随时查看。"
-                      : w.state === "delivered"
-                        ? "已审阅交付"
-                        : latestResult
-                          ? "当前版本待审阅"
-                          : "发送需求后，成果会显示在这里。"}
+                      ? latestResult
+                        ? "正在生成新版本，可先查看上一版。"
+                        : "完成后会在这里显示成果，暂时无需操作。"
+                      : d.budget?.unknown_usage
+                        ? "本次用量未知，请在执行记录中核对后继续。"
+                        : check?.metadata.passed === false
+                          ? (failedChecks || "当前检查未通过") +
+                            "。重新开始时会带上检查结果。"
+                          : approvedStage &&
+                              !currentBaseline &&
+                              w.state !== "delivered"
+                            ? "上一阶段已批准，可继续" + d.stage.title
+                            : w.state === "delivered"
+                              ? "已审阅交付"
+                              : currentBaseline
+                                ? "当前版本待审阅"
+                                : latestResult
+                                  ? "可查看已有版本，尚无有效审阅依据"
+                                  : "发送需求后，成果会显示在这里。"}
                   </p>
                 </div>
                 {latestResult && (

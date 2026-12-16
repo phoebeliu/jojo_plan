@@ -34,14 +34,23 @@ const body =
   "# 合成单元测试\n目标与依据\n" +
   "这是确定性fixture而非真实模型验收。".repeat(15) +
   "\n## 假设与局限\n需人工检查。";
-function setup() {
+function setup(
+  response = (
+    _n: number,
+  ): {
+    text: string;
+    inputTokens: number | null;
+    outputTokens: number | null;
+    isSimulation?: boolean;
+  } => ({ text: body, inputTokens: 100, outputTokens: 200 }),
+) {
   const root = mkdtempSync(join(tmpdir(), "jojo-mvp-test-"));
   const store = new Store(root, resolve("packages/storage/migrations"));
   const prompts: string[] = [];
   const service = new Service(store, {
     run: async (prompt) => {
       prompts.push(prompt);
-      return { text: body, inputTokens: 100, outputTokens: 200 };
+      return response(prompts.length);
     },
   });
   return {
@@ -548,3 +557,59 @@ test("post-development evidence is scoped to the current source and invalidates 
     t.close();
   }
 });
+for (const mode of [
+  "off",
+  "fix",
+  "fail",
+  "unknown",
+  "simulation",
+  "system",
+  "budget",
+]) {
+  test("bounded structural repair: " + mode, async () => {
+    const t = setup((n) => ({
+      text: n === 2 && mode === "fix" ? body : "缺项草稿",
+      inputTokens: mode === "unknown" ? null : mode === "budget" ? 195000 : 30,
+      outputTokens: 30,
+      isSimulation: mode === "simulation",
+    }));
+    try {
+      const { p, w, provider } = await create(
+        t,
+        mode === "system" ? "system" : "document",
+      );
+      await call(
+        t,
+        "work.start",
+        {
+          workId: w.id,
+          providerId: provider.id,
+          allowSend: true,
+          tokenLimit: 200000,
+          ...(mode === "off" ? {} : { repairOnce: true }),
+        },
+        p.id,
+        w.revision,
+      );
+      while (t.service.active.has(w.id))
+        await new Promise((r) => setTimeout(r, 5));
+      const count = ["fix", "fail"].includes(mode) ? 2 : 1;
+      assert.equal(t.prompts.length, count);
+      if (count === 2) assert.match(t.prompts[1], /缺项草稿/);
+      const d = t.store.detail(w.id);
+      assert.equal(d.work.state, mode === "fix" ? "paused" : "blocked");
+      assert.equal(
+        d.artifacts.filter(
+          (a: any) => a.metadata.purpose === "document-structure",
+        ).length,
+        count,
+      );
+      assert.equal(
+        d.baselines.filter((b: any) => b.valid).length,
+        mode === "fix" ? 1 : 0,
+      );
+    } finally {
+      t.close();
+    }
+  });
+}
