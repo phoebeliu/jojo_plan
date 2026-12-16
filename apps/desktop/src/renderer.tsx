@@ -20,6 +20,7 @@ declare global {
         workId: string,
         projectId: string,
         versionId: string,
+        format?: "md" | "docx",
       ) => Promise<boolean>;
       export: (r: any) => Promise<any>;
       onEvent: (f: () => void) => () => void;
@@ -120,6 +121,13 @@ function Markdown({ text }: { text: string }) {
               </div>
             );
           }
+          if (/^---\s*$/.test(line)) return <hr key={j} />;
+          if (/^>/.test(line))
+            return line.trim() === ">" ? null : (
+              <blockquote key={j}>
+                {inline(line.replace(/^>\s?/, ""))}
+              </blockquote>
+            );
           const h = /^(#{1,4})\s+(.+)/.exec(line);
           if (h)
             return React.createElement(
@@ -716,6 +724,18 @@ function App() {
     [earlier?.id, paper?.id],
   );
   const differences = !!delta && paper.id === showDiff && !comparing;
+  const outline = React.useMemo(
+    () =>
+      reading
+        ? Array.from(
+            (reading.text as string)
+              .replace(/```[\s\S]*?```/g, "")
+              .matchAll(/^##\s+(.+)$/gm),
+            (m) => m[1],
+          )
+        : [],
+    [reading?.id],
+  );
   const gaps =
     w?.kind === "document" && latestResult && w.state !== "delivered"
       ? planGaps(intent, latestResult.text)
@@ -1749,6 +1769,27 @@ function App() {
                               current,
                               pid,
                               reading.id,
+                              "docx",
+                            )
+                          )
+                            setSaved(reading.id + "-word");
+                        } catch {
+                          setError("Word 文档未保存，请检查目标位置和扩展名。");
+                        }
+                      }}
+                    >
+                      {saved === reading.id + "-word"
+                        ? "Word 已保存"
+                        : "导出 Word ↓"}
+                    </button>
+                    <button
+                      onClick={async () => {
+                        try {
+                          if (
+                            await window.jojo.saveMarkdown(
+                              current,
+                              pid,
+                              reading.id,
                             )
                           )
                             setSaved(reading.id);
@@ -1762,6 +1803,28 @@ function App() {
                   </header>
                   {!active && !comparing && !differences && !!parts.length && (
                     <div className="revision-toolbar">
+                      {outline.length >= 3 && (
+                        <select
+                          aria-label="文档目录"
+                          value=""
+                          onChange={(e) =>
+                            document
+                              .querySelectorAll(".paper-body h3")
+                              [Number(e.target.value)]?.scrollIntoView({
+                                block: "start",
+                              })
+                          }
+                        >
+                          <option value="" disabled>
+                            跳转章节
+                          </option>
+                          {outline.map((title, i) => (
+                            <option key={i} value={i}>
+                              {title}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <select
                         aria-label="修改范围"
                         disabled={sending}

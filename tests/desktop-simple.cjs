@@ -213,6 +213,18 @@ const server = createServer(async (req, res) => {
     .locator(".paper")
     .getByText(/空洞初稿标记/)
     .waitFor();
+  const docx = path.join(data, "previous.docx");
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+  }, docx);
+  await page.getByRole("button", { name: "导出 Word ↓" }).click();
+  await page.getByText("Word 已保存").waitFor();
+  const { unzipSync, strFromU8 } = require("fflate");
+  const oldXml = strFromU8(
+    unzipSync(fs.readFileSync(docx))["word/document.xml"],
+  );
+  assert.match(oldXml, /空洞初稿标记/);
+  assert.doesNotMatch(oldXml, /让修改意见直接作用于文档/);
   await page.getByRole("button", { name: "返回当前版本" }).click();
   await page.screenshot({ path: path.join(out, "revision.png") });
   const paperText = await page.locator(".paper-body").innerText();

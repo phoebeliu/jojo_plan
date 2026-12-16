@@ -1,3 +1,4 @@
+import { wordDocument } from "../../../packages/core/src/word.js";
 import {
   app,
   BrowserWindow,
@@ -270,7 +271,7 @@ if (ownsInstance)
     });
     ipcMain.handle(
       "jojo:markdown",
-      async (event, { workId, projectId, versionId }) => {
+      async (event, { workId, projectId, versionId, format }) => {
         trusted(event);
         const snapshot = await send({
           schemaVersion: 2,
@@ -294,13 +295,21 @@ if (ownsInstance)
           .replace(/[\\/:*?"<>|\x00-\x1f]/g, "-")
           .replace(/^\.+/, "")
           .slice(0, 48);
+        const word = format === "docx",
+          ext = word ? "docx" : "md";
         const r = await dialog.showSaveDialog(win, {
-          defaultPath: (name || "文档") + ".md",
-          filters: [{ name: "Markdown", extensions: ["md"] }],
+          defaultPath: (name || "文档") + "." + ext,
+          filters: [
+            { name: word ? "Word 文档" : "Markdown", extensions: [ext] },
+          ],
         });
         if (r.canceled || !r.filePath) return false;
-        if (!/\.md$/i.test(r.filePath)) throw Error("请使用 .md 扩展名");
-        writeFileSync(r.filePath, version.text, "utf8");
+        if (!r.filePath.toLowerCase().endsWith("." + ext))
+          throw Error("扩展名不匹配");
+        writeFileSync(
+          r.filePath,
+          word ? wordDocument(version.text) : version.text,
+        );
         return true;
       },
     );

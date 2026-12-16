@@ -13,8 +13,18 @@ contextBridge.exposeInMainWorld("jojo", {
     }),
   saveKey: (providerId: string, key: string) =>
     ipcRenderer.invoke("jojo:key", { providerId, key }),
-  saveMarkdown: (workId: string, projectId: string, versionId: string) =>
-    ipcRenderer.invoke("jojo:markdown", { workId, projectId, versionId }),
+  saveMarkdown: (
+    workId: string,
+    projectId: string,
+    versionId: string,
+    format = "md",
+  ) =>
+    ipcRenderer.invoke("jojo:markdown", {
+      workId,
+      projectId,
+      versionId,
+      format,
+    }),
   export: (request: unknown) => ipcRenderer.invoke("jojo:export", { request }),
   onEvent: (callback: () => void) => {
     const handler = () => callback();
