@@ -2,7 +2,7 @@
 
 AI 项目负责人的个人交付替身：按你认可的方法组织工作，用可追溯的依据验收，并提供适合当前任务的交互。个人化与效率优势仍待真实任务验证。
 
-当前版本为 **0.8.0-alpha.1 本机验收版**。一句话开始，直接阅读文档，指定一节修改，核对前后差异，导出正在阅读的 Word 或 Markdown。[增强计划](docs/strategy/08-jojo-plan-enhancement.md) · [设计与验收](docs/implementation/v080.md) · [安装包清单](deliverables/jojo-plan-0.8.0-alpha.1-release-manifest.json)
+当前版本为 **0.9.0-alpha.1 本机验收版**。首页直接输入需求，按 ⌘ Enter 开始，也可继续上次工作。文档支持专注阅读、按节修改和导出 Word 或 Markdown。[设计与验收](docs/implementation/v090.md) · [安装包清单](deliverables/jojo-plan-0.9.0-alpha.1-release-manifest.json)
 
 - [开发交接包：阅读入口](docs/spec/00-reading-guide.md)
 - [需要用户拍板的默认方案](docs/spec/01-owner-decisions.md)

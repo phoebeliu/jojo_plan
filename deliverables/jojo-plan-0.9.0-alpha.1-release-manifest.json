@@ -1,0 +1,29 @@
+{
+  "version": "0.9.0-alpha.1",
+  "date": "2026-12-25",
+  "scope": "Local unsigned macOS Apple Silicon",
+  "package": {
+    "path": "release/alpha-090/Jojo Plan-0.9.0-alpha.1-arm64-mac.zip",
+    "sizeBytes": 163042605,
+    "sha256": "e65a3ae2c2930022713f14ac56d6811686b58899eeeaebe72aa53649f6664898"
+  },
+  "verification": {
+    "typecheck": true,
+    "zipIntegrity": true,
+    "coreTestsPassed": 45,
+    "packagedDesktopChecksPassed": 8,
+    "nativeMvpChecksPassed": 6,
+    "nativeMaterialsChecksPassed": 4,
+    "syntheticModelUiFlowsPassed": 5,
+    "syntheticModelCalls": 9,
+    "liveModelCalls": 0,
+    "preview": "Synthetic Python source, real Docker, loopback HTTP, stop and exit cleanup, browser opening intercepted",
+    "wordExport": "Reopened an isolated prior live draft via resume, exported 12 native tables, checked final section and focus return at original scroll position. Save dialog intercepted.",
+    "compactWindow": "860 x 650, no horizontal overflow in document or conversation"
+  },
+  "limitations": [
+    "Local intent rules can misclassify tasks. Type and provider can be changed before sending.",
+    "Initial text files become editable material. PDF and image ingestion still follow local save.",
+    "No new live generation or user acceptance."
+  ]
+}

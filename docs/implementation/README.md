@@ -1,6 +1,6 @@
 # Jojo Plan · 本机 Alpha
 
-最新包为 **0.8.0-alpha.1**。请先用 ⌘Q 退出旧版，再打开[本机 App](../../release/alpha-080/mac-arm64/Jojo%20Plan.app)。沿用原数据目录，旧工作不会自动重跑。打开文档后可跳转章节，选择修改范围并发送一句意见。用「看改动」核对修订，可切换上一稿并导出正在阅读的版本。[设计与验收](v080.md) · [安装包清单](../../deliverables/jojo-plan-0.8.0-alpha.1-release-manifest.json)。
+最新包为 **0.9.0-alpha.1**。用 ⌘Q 退出旧版，再打开[本机 App](../../release/alpha-090/mac-arm64/Jojo%20Plan.app)。默认进入空白输入框。点「继续上次工作」回到最近更新的工作。新建时可直接读取 UTF-8 文本文件，材料会作为可编辑文字合并保存，原文件不会复制。模型与类型可点输入框下方的名称调整。专注阅读时按 Esc 回到对话。[设计与验收](v090.md) · [安装包清单](../../deliverables/jojo-plan-0.9.0-alpha.1-release-manifest.json)。
 
 ## 0.6 版本记录
 
