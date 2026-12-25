@@ -135,6 +135,7 @@ const server = createServer(async (req, res) => {
         /合成文件标记/,
       );
       await page.getByText("清空材料").click();
+      await page.getByLabel("需求", { exact: true }).press("Enter");
       assert.equal(calls, 0);
       await page
         .getByLabel("粘贴材料", { exact: true })
@@ -151,26 +152,32 @@ const server = createServer(async (req, res) => {
       .waitFor();
   }
   await create("把合成资料整理为可审阅方案", "document");
-  await page.getByRole("button", { name: "查看文档", exact: true }).click();
+  await page.getByRole("button", { name: "专注阅读", exact: true }).click();
   await page
-    .getByRole("dialog")
+    .locator(".reading-mode .paper")
     .getByRole("heading", { name: "合成方案", exact: true })
     .waitFor();
   const destination = path.join(data, "export.md");
   await app.evaluate(({ dialog }, file) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
   }, destination);
-  await page.getByRole("button", { name: "另存为 Markdown" }).click();
-  await page.getByText("已保存 · 再次另存").waitFor();
+  await page.getByLabel("导出当前所读版本").selectOption("md");
+  await page.waitForFunction(() =>
+    document
+      .querySelector(".paper header select")
+      .selectedOptions[0].textContent.includes("已保存"),
+  );
   assert.equal(
     fs.readFileSync(destination, "utf8"),
     "# 合成方案\n" +
       "仅验证原生交互、保存与模型传输。".repeat(20) +
       "\n## 假设与局限\n合成响应。",
   );
-  await page.getByLabel("关闭详情").click();
+  await page.keyboard.press("Escape");
+  await page.locator(".thread").waitFor();
   assert.equal(calls, 1);
   assert.match(JSON.stringify(prompts[0]), /合成参考标记123/);
+  assert.doesNotMatch(JSON.stringify(prompts[0]), /合成文件标记/);
   await page.screenshot({ path: path.join(out, "document.png") });
   console.log("PASS describe, start, open document without advanced controls");
   await create("制作一个整理简报的Skill", "skill");
@@ -247,8 +254,12 @@ const server = createServer(async (req, res) => {
   await app.evaluate(({ dialog }, file) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
   }, docx);
-  await page.getByRole("button", { name: "导出 Word ↓" }).click();
-  await page.getByText("Word 已保存").waitFor();
+  await page.getByLabel("导出当前所读版本").selectOption("docx");
+  await page.waitForFunction(() =>
+    document
+      .querySelector(".paper header select")
+      .selectedOptions[0].textContent.includes("已保存"),
+  );
   const { unzipSync, strFromU8 } = require("fflate");
   const oldXml = strFromU8(
     unzipSync(fs.readFileSync(docx))["word/document.xml"],
@@ -258,7 +269,12 @@ const server = createServer(async (req, res) => {
   await page.getByRole("button", { name: "返回当前版本" }).click();
   await page.screenshot({ path: path.join(out, "revision.png") });
   const paperText = await page.locator(".paper-body").innerText();
+  await page.getByRole("button", { name: "专注阅读" }).click();
+  await page.screenshot({ path: path.join(out, "focus.png") });
   await page.getByLabel("修改范围").selectOption("1");
+  await page.waitForFunction(() =>
+    document.activeElement.matches(".composer textarea"),
+  );
   await page.getByLabel("补充要求").fill("加上可测试的场景");
   await page.getByRole("button", { name: "允许发送并修改本节 ↑" }).click();
   await page.getByText(/已修改「P1/).waitFor();

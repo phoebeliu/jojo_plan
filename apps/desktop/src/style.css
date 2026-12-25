@@ -1403,3 +1403,26 @@ footer {
   min-width: 0;
   flex: 1;
 }
+.reading-mode .sidebar,
+.reading-mode .thread {
+  display: none;
+}
+.reading-mode .paper {
+  border: 0;
+}
+.reading-mode .paper > header,
+.reading-mode .revision-toolbar {
+  width: min(890px, 100%);
+  margin-inline: auto;
+}
+.paper > header select {
+  width: auto;
+  padding: 8px 10px;
+  margin: 0;
+  font-size: 12px;
+  cursor: pointer;
+  color: #59449d;
+  border: 1px solid #e1dcf0;
+  border-radius: 8px;
+  background: #f3f0fa;
+}

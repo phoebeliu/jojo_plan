@@ -729,6 +729,17 @@ function App() {
               .at(-1)
           : null)
       : null;
+  const [focusedPaper, setFocusedPaper] = useState("");
+  const focused = !!paper && focusedPaper === paper.id;
+  useEffect(() => {
+    if (!focused || panel) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.isComposing) setFocusedPaper("");
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [focused, panel]);
+  useEffect(() => setFocusedPaper(""), [current]);
   const earlier =
     paper &&
     d.artifacts
@@ -905,7 +916,7 @@ function App() {
     );
   }
   return (
-    <div className="app">
+    <div className={focused ? "app reading-mode" : "app"}>
       <aside className="sidebar">
         <div className="brand">
           <img className="mark" src="brand.svg" alt="" />
@@ -1516,7 +1527,7 @@ function App() {
                     {!!d.budget?.unknown_usage && (
                       <button onClick={() => open("settings")}>核对用量</button>
                     )}
-                    {latestResult && (
+                    {latestResult && !paper && (
                       <button
                         className="primary"
                         onClick={() => {
@@ -1876,44 +1887,49 @@ function App() {
                       </button>
                     )}
                     <button
-                      onClick={async () => {
-                        try {
-                          if (
-                            await window.jojo.saveMarkdown(
-                              current,
-                              pid,
-                              reading.id,
-                              "docx",
-                            )
-                          )
-                            setSaved(reading.id + "-word");
-                        } catch {
-                          setError("Word 文档未保存，请检查目标位置和扩展名。");
-                        }
-                      }}
+                      aria-pressed={focused}
+                      onClick={() => setFocusedPaper(focused ? "" : paper.id)}
                     >
-                      {saved === reading.id + "-word"
-                        ? "Word 已保存"
-                        : "导出 Word ↓"}
+                      {focused ? "返回对话" : "专注阅读"}
                     </button>
-                    <button
-                      onClick={async () => {
-                        try {
-                          if (
-                            await window.jojo.saveMarkdown(
-                              current,
-                              pid,
-                              reading.id,
+                    {!differences && (
+                      <select
+                        aria-label="导出当前所读版本"
+                        value=""
+                        onChange={async (e) => {
+                          const format = e.target.value;
+                          if (format !== "docx" && format !== "md") return;
+                          setSaved("");
+                          try {
+                            if (
+                              await window.jojo.saveMarkdown(
+                                current,
+                                pid,
+                                reading.id,
+                                format,
+                              )
                             )
-                          )
-                            setSaved(reading.id);
-                        } catch {
-                          setError("文档未保存，请检查目标位置。");
-                        }
-                      }}
-                    >
-                      {saved === reading.id ? "已保存" : "导出 Markdown ↓"}
-                    </button>
+                              setSaved(reading.id + "-" + format);
+                          } catch {
+                            setError(
+                              "文档未保存，请检查目标位置和文件扩展名。",
+                            );
+                          }
+                        }}
+                      >
+                        <option value="" disabled>
+                          {saved === reading.id + "-docx"
+                            ? "Word 已保存"
+                            : saved === reading.id + "-md"
+                              ? "Markdown 已保存"
+                              : comparing
+                                ? "导出上一稿"
+                                : "导出"}
+                        </option>
+                        <option value="docx">Word (.docx)</option>
+                        <option value="md">Markdown (.md)</option>
+                      </select>
+                    )}
                   </header>
                   {!active && !comparing && !differences && !!parts.length && (
                     <div className="revision-toolbar">
@@ -1944,17 +1960,20 @@ function App() {
                         disabled={sending}
                         value={selected ? String(selection?.index) : ""}
                         onChange={(e) => {
+                          setFocusedPaper("");
                           setRefId("");
                           setSelection(
                             e.target.value === ""
                               ? null
                               : { id: paper.id, index: Number(e.target.value) },
                           );
-                          document
-                            .querySelector<HTMLTextAreaElement>(
-                              ".composer textarea",
-                            )
-                            ?.focus();
+                          requestAnimationFrame(() =>
+                            document
+                              .querySelector<HTMLTextAreaElement>(
+                                ".composer textarea",
+                              )
+                              ?.focus(),
+                          );
                         }}
                       >
                         <option value="">修改全文</option>
@@ -1974,6 +1993,7 @@ function App() {
                   <div
                     key={reading.id + String(differences)}
                     className="paper-body"
+                    tabIndex={0}
                   >
                     {differences && delta ? (
                       <div className="markdown compare">
