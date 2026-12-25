@@ -131,6 +131,7 @@ let app;
   await app.close();
   app = null;
   page = await launch();
+  await page.locator(".resume").click();
   await check(
     "work, materials and conversation recover after native app restart",
     async () => {

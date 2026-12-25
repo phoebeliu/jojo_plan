@@ -310,6 +310,37 @@ function App() {
     [skillInput, setSkillInput] = useState(""),
     [skillTrial, setSkillTrial] = useState(""),
     [creating, setCreating] = useState(false);
+  const optionsRef = useRef<HTMLDetailsElement>(null);
+  const [loadingText, setLoadingText] = useState(false);
+  const [fileProblem, setFileProblem] = useState("");
+  async function readTextFile(file: File) {
+    setFileProblem("");
+    setLoadingText(true);
+    try {
+      if (!/\.(txt|md|csv|json|log)$/i.test(file.name) || file.size > 800000)
+        throw Error("请选用 800 KB 以内的 UTF-8 文本文件。");
+      const value = new TextDecoder("utf-8", { fatal: true }).decode(
+        await file.arrayBuffer(),
+      );
+      if (!value.trim() || value.includes("\0"))
+        throw Error("文件没有可用的文本。");
+      const next = [initialMaterial, "【" + file.name + "】\n" + value]
+        .filter(Boolean)
+        .join("\n\n");
+      if (next.length > 200000)
+        throw Error("材料合计超过 20 万字，请先缩短内容。");
+      setInitialMaterial(next);
+      setAttach(true);
+    } catch (e) {
+      setFileProblem(
+        e instanceof Error && !(e instanceof TypeError)
+          ? e.message
+          : "读取失败，请使用 UTF-8 编码或直接粘贴文字。",
+      );
+    } finally {
+      setLoadingText(false);
+    }
+  }
   const input = drafts[current] || "";
   const setInput = (value: string) =>
     setDrafts((prev) => ({ ...prev, [current]: value }));
@@ -364,7 +395,6 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    if (!current && data.works.length) setCurrent(data.works[0].id);
     if (!project && data.projects.length) setProject(data.projects[0].id);
   }, [data]);
   useEffect(() => {
@@ -441,7 +471,7 @@ function App() {
     if (r.ok) setMemories(r.result.items);
   }
   async function create(launch = false) {
-    if (creating) return;
+    if (creating || loadingText || !newGoal.trim()) return;
     if (launch && !provider) {
       setError("请选择模型，并允许发送这项需求。");
       return;
@@ -483,6 +513,7 @@ function App() {
         setRepairOnce(false);
         setNewGoal("");
         setInitialMaterial("");
+        setFileProblem("");
         setAttach(false);
         setOverride("");
         setRuntime("python");
@@ -976,17 +1007,68 @@ function App() {
                   aria-label="需求"
                   maxLength={20000}
                   value={newGoal}
+                  disabled={creating}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      e.metaKey &&
+                      !e.nativeEvent.isComposing &&
+                      !e.repeat &&
+                      provider &&
+                      !panel
+                    ) {
+                      e.preventDefault();
+                      void create(true);
+                    }
+                  }}
                   onChange={(e) => setNewGoal(e.target.value)}
                   placeholder="描述你想要的成果，Jojo 会帮你安排接下来的工作…"
                 />
                 {attach && (
-                  <textarea
-                    aria-label="粘贴材料"
-                    maxLength={200000}
-                    value={initialMaterial}
-                    onChange={(e) => setInitialMaterial(e.target.value)}
-                    placeholder="粘贴参考文字，作为独立来源保存。文件可在保存后添加。"
-                  />
+                  <>
+                    <div className="file-row">
+                      <button
+                        disabled={loadingText || creating}
+                        onClick={() =>
+                          document.getElementById("text-file")?.click()
+                        }
+                      >
+                        {loadingText ? "正在读取…" : "选择文本文件"}
+                      </button>
+                      <input
+                        hidden
+                        type="file"
+                        id="text-file"
+                        accept=".txt,.md,.csv,.json,.log"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (file) void readTextFile(file);
+                        }}
+                      />
+                      <span>TXT、Markdown、CSV、JSON、LOG</span>
+                      {initialMaterial && (
+                        <button
+                          disabled={loadingText || creating}
+                          onClick={() => {
+                            setInitialMaterial("");
+                            setFileProblem("");
+                          }}
+                        >
+                          清空材料
+                        </button>
+                      )}
+                    </div>
+                    {fileProblem && <p role="alert">{fileProblem}</p>}
+                    <textarea
+                      disabled={loadingText || creating}
+                      aria-label="粘贴材料"
+                      maxLength={200000}
+                      value={initialMaterial}
+                      onChange={(e) => setInitialMaterial(e.target.value)}
+                      placeholder="也可直接粘贴文字。PDF 和图片请先保存工作，再添加材料。"
+                    />
+                  </>
                 )}
                 <div className="brief-row">
                   <button
@@ -997,44 +1079,31 @@ function App() {
                       ? "材料 · " + initialMaterial.length + " 字"
                       : attach
                         ? "收起材料"
-                        : "＋ 粘贴材料"}
+                        : "＋ 添加材料"}
                   </button>
-                  <select
-                    aria-label="成果类型"
-                    value={override}
-                    onChange={(e) => setOverride(e.target.value)}
-                  >
-                    <option value="">
-                      自动 ·{" "}
-                      {
-                        {
-                          document: "文档",
-                          skill: "Skill",
-                          system: "程序 / 系统",
-                        }[suggestKind(newGoal)]
+                  <button
+                    className="destination"
+                    onClick={() => {
+                      const options = optionsRef.current;
+                      if (options) {
+                        options.open = true;
+                        options.querySelector("select")?.focus();
                       }
-                    </option>
-                    <option value="document">文档</option>
-                    <option value="skill">Skill</option>
-                    <option value="system">程序 / 系统</option>
-                  </select>
-                  {data.providers.length > 0 && (
-                    <select
-                      aria-label="使用模型"
-                      value={provider}
-                      onChange={(e) => setProvider(e.target.value)}
-                    >
-                      {data.providers.map((p: any) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} · {p.model_id || p.protocol}
-                        </option>
-                      ))}
-                    </select>
-                  )}
+                    }}
+                  >
+                    {{ document: "文档", skill: "Skill", system: "程序" }[kind]}
+                    {provider &&
+                      " · " +
+                        (data.providers.find((p: any) => p.id === provider)
+                          ?.name ?? "")}{" "}
+                    ﹀
+                  </button>
                   {data.providers.length ? (
                     <button
                       className="primary"
-                      disabled={creating || !newGoal.trim() || !provider}
+                      disabled={
+                        creating || loadingText || !newGoal.trim() || !provider
+                      }
                       onClick={() => void create(true)}
                     >
                       允许发送并开始 ↑
@@ -1055,13 +1124,13 @@ function App() {
                   "个人项目"}{" "}
                 ·{" "}
                 {data.providers.length
-                  ? "将需求、所附材料和适用准则发送给所选模型"
+                  ? "发送需求、材料和适用准则 · ⌘ Enter 开始"
                   : "可先保存到本机，配置模型后再开始"}
               </p>
               {repairOnce && kind !== "system" && (
                 <p>已允许一次自动修正，最多调用两次模型。</p>
               )}
-              {!newGoal && (
+              {!newGoal && !attach && !data.works.length && (
                 <div className="ideas">
                   {[
                     "写一份给新人的 CI/CD 分享",
@@ -1086,13 +1155,48 @@ function App() {
               )}
               <div className="intake-foot">
                 <button
-                  disabled={creating || !newGoal.trim()}
+                  disabled={creating || loadingText || !newGoal.trim()}
                   onClick={() => void create()}
                 >
                   先保存到本机
                 </button>
-                <details className="new-options">
-                  <summary>高级选项</summary>
+                <details className="new-options" ref={optionsRef}>
+                  <summary>更多选项</summary>
+                  <div className="inline">
+                    {" "}
+                    <select
+                      aria-label="成果类型"
+                      value={override}
+                      onChange={(e) => setOverride(e.target.value)}
+                    >
+                      <option value="">
+                        自动 ·{" "}
+                        {
+                          {
+                            document: "文档",
+                            skill: "Skill",
+                            system: "程序 / 系统",
+                          }[suggestKind(newGoal)]
+                        }
+                      </option>
+                      <option value="document">文档</option>
+                      <option value="skill">Skill</option>
+                      <option value="system">程序 / 系统</option>
+                    </select>
+                    {data.providers.length > 0 && (
+                      <select
+                        aria-label="使用模型"
+                        value={provider}
+                        onChange={(e) => setProvider(e.target.value)}
+                      >
+                        {data.providers.map((p: any) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} · {p.model_id || p.protocol}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
                   {kind !== "system" && (
                     <label>
                       <input
@@ -1170,6 +1274,16 @@ function App() {
                   </label>
                 </details>
               </div>
+              {!newGoal && !attach && !!data.works.length && (
+                <button
+                  className="resume"
+                  onClick={() => setCurrent(data.works[0].id)}
+                >
+                  <span>继续上次工作</span>
+                  <strong>{data.works[0].name}</strong>
+                  <span>→</span>
+                </button>
+              )}
             </div>
           </div>
         ) : (

@@ -101,21 +101,51 @@ const server = createServer(async (req, res) => {
   async function create(goal, kind) {
     if (calls) await page.getByRole("button", { name: "＋ 新工作" }).click();
     await page.getByLabel("需求", { exact: true }).fill(goal);
-    await page.getByLabel("使用模型").waitFor();
+    await page
+      .locator(".destination")
+      .filter({ hasText: "合成接口" })
+      .waitFor();
+    assert.equal(await page.getByLabel("使用模型").isVisible(), false);
     assert.match(
-      await page.getByLabel("成果类型").locator("option:checked").innerText(),
+      await page.locator(".destination").innerText(),
       kind === "skill" ? /Skill/ : /文档/,
     );
     if (!calls) {
       await page.screenshot({ path: path.join(out, "home.png") });
-      await page.getByText("＋ 粘贴材料").click();
+      await page.getByText("＋ 添加材料").click();
+      const file = page.locator("#text-file");
+      await file.setInputFiles({
+        name: "notes.md",
+        mimeType: "text/plain",
+        buffer: Buffer.from("合成文件标记"),
+      });
+      await page.waitForFunction(() =>
+        document
+          .querySelector('[aria-label="粘贴材料"]')
+          .value.includes("合成文件标记"),
+      );
+      await file.setInputFiles({
+        name: "broken.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from([255]),
+      });
+      await page.getByRole("alert").waitFor();
+      assert.match(
+        await page.getByLabel("粘贴材料", { exact: true }).inputValue(),
+        /合成文件标记/,
+      );
+      await page.getByText("清空材料").click();
+      assert.equal(calls, 0);
       await page
         .getByLabel("粘贴材料", { exact: true })
         .fill("合成参考标记123");
     }
-    await page
-      .getByRole("button", { name: "允许发送并开始 ↑", exact: true })
-      .click();
+    if (!calls)
+      await page.getByLabel("需求", { exact: true }).press("Meta+Enter");
+    else
+      await page
+        .getByRole("button", { name: "允许发送并开始 ↑", exact: true })
+        .click();
     await page
       .getByRole("button", { name: "审阅当前成果", exact: true })
       .waitFor();

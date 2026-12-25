@@ -1353,3 +1353,53 @@ footer {
 .paper > header button {
   white-space: nowrap;
 }
+.brief-row .destination {
+  max-width: 45%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #645a81;
+  background: #f6f5fa;
+}
+.file-row,
+.resume {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: #706980;
+  font-size: 12px;
+}
+.file-row {
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-top: 1px solid #eee;
+}
+.file-row button {
+  padding: 6px 10px;
+}
+.file-row + textarea {
+  background: #f8f7fb;
+  font-size: 14px;
+}
+.resume {
+  width: 100%;
+  background: transparent;
+  text-align: left;
+  border: none;
+  border-top: 1px solid #eae7ee;
+  margin-top: 22px;
+  padding: 18px 6px;
+  border-radius: 0;
+}
+.resume strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: #39334a;
+}
+.new-options .inline select {
+  min-width: 0;
+  flex: 1;
+}

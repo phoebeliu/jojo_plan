@@ -42,6 +42,7 @@ async function unreachable(url) {
   const page = await app.firstWindow();
   page.setDefaultTimeout(15000);
   await page.getByText("后台服务已连接").waitFor();
+  await page.locator(".resume").click();
   console.log("Preview UI connected");
   await page.screenshot({ path: path.join(out, "native-preview-before.png") });
   await app.evaluate(({ shell }) => {
