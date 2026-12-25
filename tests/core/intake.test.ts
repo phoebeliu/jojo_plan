@@ -13,3 +13,19 @@ test("local suggestions distinguish deliverables from topics", () => {
   ])
     assert.equal(suggestKind(goal), kind);
 });
+
+test("route mixed-language requests by intended output, including a preamble", () => {
+  for (const [goal, kind] of [
+    ["针对当前joJO PLAN ENHANCEMENT PLAN", "document"],
+    ["Write a plan to build an audit app", "document"],
+    ["Build a passport verification app", "system"],
+    ["Create 8 reusable ontology skills", "skill"],
+    ["你好，帮我开发一个销售穿行系统", "system"],
+    ["我在做审计项目。制作一个整理分析结果的 Skill", "skill"],
+    ["不要开发系统，写一份调研报告", "document"],
+    ["介绍 how we build an app", "document"],
+    ["How to build a website", "document"],
+    ["", "document"],
+  ])
+    assert.equal(suggestKind(goal), kind, goal);
+});
